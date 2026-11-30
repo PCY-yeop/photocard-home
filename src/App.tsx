@@ -5,6 +5,7 @@ import { backend } from './data';
 import { Home } from './pages/Home';
 import { RequestForm } from './pages/RequestForm';
 import { SiteDetail } from './pages/SiteDetail';
+import { registerStudioWorker, setStudioHead } from './lib/pwa';
 import { useRoute } from './router';
 
 const AdminApp = lazy(() => import('./pages/admin/AdminApp'));
@@ -15,6 +16,9 @@ export default function App() {
 
   useEffect(() => {
     document.title = isAdmin ? '내집쇼츠 Studio' : '내집쇼츠 · 분양 현장을 한눈에';
+    // Studio PWA: manifest + service worker only on /admin pages, never on customer pages.
+    setStudioHead(isAdmin);
+    if (isAdmin) registerStudioWorker();
   }, [isAdmin]);
 
   let page: React.ReactNode;

@@ -1,22 +1,20 @@
-import { useEffect, useState } from 'react';
-import { toast } from '../../components/Feedback';
+import { useRef, useState } from 'react';
+import { ConfirmDialog, toast } from '../../components/Feedback';
 import { Icon } from '../../components/Icon';
+import { smsHref, telHref } from '../../config';
 import { backend } from '../../data';
 import { useAsync } from '../../data/useData';
-import { formatKst } from '../../lib/kst';
+import { formatKst, formatKstFull } from '../../lib/kst';
 import { useAutoRefresh } from '../../lib/useAutoRefresh';
-import { telHref } from '../../config';
-import { REQUEST_KIND_LABEL, REQUEST_SOURCE_LABEL, REQUEST_STATUS_LABEL, type CustomerRequest, type RequestKind, type RequestNotification, type RequestStatus, type Site } from '../../types';
+import { navigate } from '../../router';
+import { REQUEST_KIND_LABEL, REQUEST_SOURCE_LABEL, REQUEST_STATUS_LABEL, type CustomerRequest, type RequestStatus, type Site } from '../../types';
 import { AdminHeader } from './AdminLayout';
-
-const STATUSES: RequestStatus[] = ['new', 'contacted', 'confirmed', 'closed'];
-const NOTIFY_LABEL: Record<RequestNotification['status'], string> = { pending: '발송 대기', sending: '발송 중', sent: '발송 완료', failed: '발송 실패' };
 
 function useSitesById() {
   const { data } = useAsync(() => backend.adminListSites(), []);
   const map = new Map<string, Site>();
   data?.forEach((s) => map.set(s.id, s));
-  return { sites: data ?? [], byId: map };
+  return map;
 }
 
 function typeLabel(sites: Map<string, Site>, req: CustomerRequest) {
@@ -28,16 +26,23 @@ function StatusBadge({ status }: { status: RequestStatus }) {
   return <span className={`badge req-${status}`}>{REQUEST_STATUS_LABEL[status]}</span>;
 }
 
+/** Plain-text summary for the 복사하기 button. Missing visit time / note → '미입력'. */
+export function requestCopyText(siteName: string, req: CustomerRequest) {
+  return [
+    `현장: ${siteName}`,
+    `방문일시: ${req.preferredAt ? formatKstFull(req.preferredAt) : '미입력'}`,
+    `이름: ${req.customerName}`,
+    `연락처: ${req.customerPhone}`,
+    `문의내용: ${req.note.trim() || '미입력'}`,
+  ].join('\n');
+}
+
 export function AdminRequests() {
   const { data, error, loading, reload } = useAsync(() => backend.adminListRequests(), []);
   useAutoRefresh(reload); // new requests appear by themselves (every 20s and when the tab is reopened)
-  const { sites, byId } = useSitesById();
-  const [siteId, setSiteId] = useState('');
-  const [kind, setKind] = useState<RequestKind | ''>('');
-  const [status, setStatus] = useState<RequestStatus | ''>('');
-  const all = data ?? [];
-  const list = all.filter((r) => (!siteId || r.siteId === siteId) && (!kind || r.kind === kind) && (!status || r.status === status));
-  const newCount = all.filter((r) => r.status === 'new').length;
+  const byId = useSitesById();
+  const list = data ?? []; // newest first; soft-deleted requests are already excluded
+  const newCount = list.filter((r) => r.status === 'new').length;
 
   return (
     <div className="page admin">
@@ -46,44 +51,13 @@ export function AdminRequests() {
         <div>
           <h1>예약·문의 접수함</h1>
           <p>
-            새 요청 <strong className="new-count">{newCount}</strong>건 · 전체 {all.length}건
+            새 요청 <strong className="new-count">{newCount}</strong>건 · 전체 {list.length}건
           </p>
         </div>
-        <div className="hero-actions">
-          <button className="btn btn-sm" onClick={reload}>
-            새로고침
-          </button>
-          <a className="btn btn-navy btn-sm-navy" href="/admin/requests/new">
-            <Icon name="plus" size={16} /> 직접 추가
-          </a>
-        </div>
+        <button className="btn btn-sm" onClick={reload}>
+          새로고침
+        </button>
       </section>
-      <div className="section inbox-filters">
-        <select value={siteId} onChange={(e) => setSiteId(e.target.value)} aria-label="현장">
-          <option value="">전체 현장</option>
-          {sites.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        <select value={kind} onChange={(e) => setKind(e.target.value as RequestKind | '')} aria-label="요청 종류">
-          <option value="">전체 종류</option>
-          {(Object.keys(REQUEST_KIND_LABEL) as RequestKind[]).map((k) => (
-            <option key={k} value={k}>
-              {REQUEST_KIND_LABEL[k]}
-            </option>
-          ))}
-        </select>
-        <select value={status} onChange={(e) => setStatus(e.target.value as RequestStatus | '')} aria-label="상태">
-          <option value="">전체 상태</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {REQUEST_STATUS_LABEL[s]}
-            </option>
-          ))}
-        </select>
-      </div>
       <section className="section">
         {loading && !data ? (
           <p className="empty">불러오는 중…</p>
@@ -95,7 +69,7 @@ export function AdminRequests() {
             </button>
           </div>
         ) : list.length === 0 ? (
-          <p className="empty">{all.length ? '조건에 맞는 접수가 없어요.' : '아직 접수된 요청이 없어요.'}</p>
+          <p className="empty">아직 접수된 요청이 없어요.</p>
         ) : (
           <div className="inbox-list">
             {list.map((r) => (
@@ -126,24 +100,59 @@ export function AdminRequests() {
 
 export function AdminRequest({ id }: { id: string }) {
   const { data: req, error, loading, reload } = useAsync(() => backend.adminGetRequest(id), [id]);
-  const { byId } = useSitesById();
-  const [notification, setNotification] = useState<RequestNotification | null>(null);
+  const byId = useSitesById();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [copyFallback, setCopyFallback] = useState('');
+  const fallbackRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => {
-    if (req?.kind === 'visit') backend.adminGetNotification(req.id).then(setNotification, () => setNotification(null));
-  }, [req]);
+  const siteName = req ? byId.get(req.siteId)?.name ?? '현장 정보 없음' : '';
 
-  async function change(status: RequestStatus) {
-    if (!req || busy || status === req.status) return;
-    setBusy(true);
+  async function copy() {
+    if (!req) return;
+    const text = requestCopyText(siteName, req);
+    setActionError('');
     try {
-      await backend.adminUpdateRequestStatus(req.id, status);
-      toast(`'${REQUEST_STATUS_LABEL[status]}'(으)로 바꿨어요`);
+      await navigator.clipboard.writeText(text);
+      setCopyFallback('');
+      toast('접수 정보를 복사했어요');
+    } catch {
+      // Clipboard blocked (e.g. no permission): show the text selected so it can be copied by hand.
+      setCopyFallback(text);
+      requestAnimationFrame(() => {
+        fallbackRef.current?.focus();
+        fallbackRef.current?.select();
+      });
+    }
+  }
+
+  async function close() {
+    if (!req || busy || req.status === 'closed') return;
+    setBusy(true);
+    setActionError('');
+    try {
+      await backend.adminUpdateRequestStatus(req.id, 'closed');
+      toast("'종료'로 바꿨어요. 접수 기록은 목록에 남아요");
       reload();
     } catch (e) {
-      toast(e instanceof Error ? e.message : '상태를 바꾸지 못했어요.');
+      setActionError(e instanceof Error ? e.message : '상태를 바꾸지 못했어요.');
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!req) return;
+    setConfirmDelete(false);
+    setBusy(true);
+    setActionError('');
+    try {
+      await backend.adminDeleteRequest(req.id);
+      toast('접수를 삭제했어요');
+      navigate('/admin/requests', { replace: true });
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : '접수를 삭제하지 못했어요.');
       setBusy(false);
     }
   }
@@ -161,7 +170,7 @@ export function AdminRequest({ id }: { id: string }) {
         <p className="empty">불러오는 중…</p>
       ) : error || !req ? (
         <div className="empty-state">
-          <p>{error ?? '접수를 찾을 수 없어요.'}</p>
+          <p>{error ?? '접수를 찾을 수 없어요. 삭제되었거나 없는 접수예요.'}</p>
           <a className="btn btn-navy" href="/admin/requests">
             접수함으로
           </a>
@@ -175,7 +184,7 @@ export function AdminRequest({ id }: { id: string }) {
           <dl className="kv">
             <div>
               <dt>현장</dt>
-              <dd>{byId.get(req.siteId)?.name ?? '현장 정보 없음'}</dd>
+              <dd>{siteName}</dd>
             </div>
             <div>
               <dt>타입</dt>
@@ -187,21 +196,15 @@ export function AdminRequest({ id }: { id: string }) {
             </div>
             <div>
               <dt>연락처</dt>
-              <dd>
-                <a className="tel-link" href={telHref(req.customerPhone)}>
-                  <Icon name="phone" size={14} /> {req.customerPhone}
-                </a>
-              </dd>
+              <dd>{req.customerPhone}</dd>
             </div>
-            {req.preferredAt && (
-              <div>
-                <dt>희망 일시</dt>
-                <dd>{formatKst(req.preferredAt)}</dd>
-              </div>
-            )}
+            <div>
+              <dt>방문일시</dt>
+              <dd>{req.preferredAt ? formatKstFull(req.preferredAt) : '미입력'}</dd>
+            </div>
             <div>
               <dt>문의 내용</dt>
-              <dd className="pre">{req.note || '없음'}</dd>
+              <dd className="pre">{req.note || '미입력'}</dd>
             </div>
             <div>
               <dt>접수 경로</dt>
@@ -211,22 +214,42 @@ export function AdminRequest({ id }: { id: string }) {
               <dt>접수 시각</dt>
               <dd>{formatKst(req.createdAt)}</dd>
             </div>
-            {req.kind === 'visit' && req.source === 'web' && (
-              <div>
-                <dt>SMS 알림</dt>
-                <dd>{notification ? `${NOTIFY_LABEL[notification.status]}${notification.status === 'failed' && notification.lastError ? ` (${notification.lastError})` : ''}` : '기록 없음'}</dd>
-              </div>
-            )}
           </dl>
-          <h2 className="sub-title">처리 상태</h2>
-          <div className="status-buttons">
-            {STATUSES.filter((st) => st !== 'confirmed' || req.kind === 'visit').map((st) => (
-              <button key={st} className={`chip ${req.status === st ? 'chip-on' : ''}`} aria-pressed={req.status === st} disabled={busy} onClick={() => change(st)}>
-                {REQUEST_STATUS_LABEL[st]}
-              </button>
-            ))}
+
+          {/* 2 · 2 · 1 layout. Call / text / copy never change the status; only 종료 does. */}
+          <div className="request-actions">
+            <a className="btn btn-action" href={telHref(req.customerPhone)}>
+              <Icon name="phone" size={18} /> 전화하기
+            </a>
+            <a className="btn btn-action" href={smsHref(req.customerPhone)}>
+              <Icon name="message" size={18} /> 문자 보내기
+            </a>
+            <button className="btn btn-action" onClick={copy}>
+              <Icon name="copy" size={18} /> 복사하기
+            </button>
+            <button className="btn btn-action" onClick={close} disabled={busy || req.status === 'closed'}>
+              <Icon name="check" size={18} /> {req.status === 'closed' ? '종료됨' : '종료'}
+            </button>
+            <button className="btn btn-delete" onClick={() => setConfirmDelete(true)} disabled={busy || !req.canSoftDelete}>
+              <Icon name="trash" size={18} /> 접수 삭제
+            </button>
           </div>
+          {!req.canSoftDelete && <p className="field-hint">접수 삭제는 DB 변경(20261202 마이그레이션)을 적용한 뒤 사용할 수 있어요.</p>}
+          {copyFallback && (
+            <div className="copy-fallback">
+              <p className="field-hint">자동 복사가 막혀 있어요. 아래 내용을 길게 눌러 직접 복사해 주세요.</p>
+              <textarea ref={fallbackRef} readOnly rows={5} value={copyFallback} onFocus={(e) => e.currentTarget.select()} />
+            </div>
+          )}
+          {actionError && (
+            <p className="form-error" role="alert">
+              {actionError}
+            </p>
+          )}
         </div>
+      )}
+      {confirmDelete && (
+        <ConfirmDialog title="접수 삭제" message="이 접수를 삭제할까요?" confirmLabel="삭제" danger onCancel={() => setConfirmDelete(false)} onConfirm={remove} />
       )}
     </div>
   );

@@ -208,7 +208,7 @@ export function SiteDetail({ id, initialTypeId }: { id: string; initialTypeId: s
       {site.shorts.length > 0 && (
         <section className="section">
           <div className="section-head">
-            <h2>현장 쇼츠</h2>
+            <h2>현장 영상</h2>
           </div>
           {site.shorts.length === 1 ? (
             <div className="shorts-single">

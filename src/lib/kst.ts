@@ -34,6 +34,12 @@ export function formatKst(iso: string, withTime = true): string {
   }).format(new Date(iso));
 }
 
+/** '2026년 12월 1일 (화) 오후 2:00' (KST, with year) — used in the copied request summary. */
+export function formatKstFull(iso: string): string {
+  const year = new Intl.DateTimeFormat('ko-KR', { timeZone: TZ, year: 'numeric' }).format(new Date(iso)); // '2026년'
+  return `${year} ${formatKst(iso)}`;
+}
+
 /** Visit time slots, 10:00–18:00 every 30 minutes. */
 export const VISIT_SLOTS = Array.from({ length: 17 }, (_, i) => {
   const m = 600 + i * 30;

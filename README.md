@@ -16,7 +16,9 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # 타입 검사 + 프로덕션 빌드 (dist/)
 npm run test:sms   # 방문예약 SMS 알림 흐름 테스트 (DB·문자 발송 없음)
-npm run test:db    # bootstrap + 마이그레이션을 로컬 Postgres(PGlite)에 실행해 역할별 권한 검사
+npm run test:push  # 관리자 웹 푸시 흐름 테스트 (발송 없음)
+npm run test:db    # bootstrap + 모든 마이그레이션을 로컬 Postgres(PGlite)에 실행해 역할별 권한 검사
+npm run test:db:prod  # 운영과 같은 조건(20261201 미적용)으로 같은 검사
 ```
 
 - `.env.local`이 없으면 `npm run dev`는 **데모 모드**로 열려요. 예시 데이터는 이 브라우저에만 저장되고, 관리자 로그인은 `admin@demo.test` / `demo1234`(권한 없는 계정은 `user@demo.test`)예요.

@@ -1,0 +1,17 @@
+{
+  "name": "내집쇼츠 Studio",
+  "short_name": "내집쇼츠 Studio",
+  "description": "내집쇼츠 관리자 — 현장 관리와 예약·문의 접수함",
+  "id": "/admin",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0b1a3b",
+  "lang": "ko",
+  "icons": [
+    { "src": "/icons/studio-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/studio-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

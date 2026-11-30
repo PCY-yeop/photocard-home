@@ -52,7 +52,7 @@ function validate(s: Site): Errors {
   const labels = s.types.map((t) => t.label.trim().toLowerCase());
   if (labels.some((l) => !l)) e.types = '타입 이름을 입력해 주세요. 필요 없는 타입은 삭제하세요.';
   else if (new Set(labels).size !== labels.length) e.types = '같은 이름의 타입이 있어요. 타입은 한 번만 등록해 주세요.';
-  if (s.shorts.some((sh) => sh.url.trim() && !youtubeId(sh.url.trim()))) e.shorts = 'YouTube 쇼츠 주소를 입력해 주세요. 예) https://youtube.com/shorts/...';
+  if (s.shorts.some((sh) => sh.url.trim() && !youtubeId(sh.url.trim()))) e.shorts = '유튜브 영상 주소를 확인해 주세요. 쇼츠(youtube.com/shorts/...)와 일반 영상(youtube.com/watch?v=..., youtu.be/...) 모두 돼요.';
   if (s.blogUrl.trim() && !externalHttpUrl(s.blogUrl)) e.blogUrl = 'https://로 시작하는 블로그 글 주소를 입력해 주세요.';
   return e;
 }
@@ -182,7 +182,7 @@ export function AdminSiteEdit({ id, embedded = false, onSaved }: { id?: string; 
       summary: s.summary.trim(),
       blogUrl: externalHttpUrl(s.blogUrl) ?? '',
       overview: s.overview.map((o) => ({ label: o.label.trim(), value: o.value.trim() })).filter((o) => o.label && o.value),
-      shorts: s.shorts.filter((sh) => sh.url.trim()).map((sh) => ({ ...sh, url: sh.url.trim(), title: sh.title.trim() || `${s.name.trim()} 쇼츠` })),
+      shorts: s.shorts.filter((sh) => sh.url.trim()).map((sh) => ({ ...sh, url: sh.url.trim(), title: sh.title.trim() || `${s.name.trim()} 영상` })),
       types: s.types.map((t, i) => ({ ...t, label: t.label.trim(), area: t.area.trim(), description: t.description.trim(), price: t.price.trim(), sortOrder: i + 1 })),
     };
     const removed = savedTypeIds.filter((tid) => !clean.types.some((t) => t.id === tid));
@@ -328,21 +328,21 @@ export function AdminSiteEdit({ id, embedded = false, onSaved }: { id?: string; 
           </Field>
         </Card>
 
-        <Card title="현장 쇼츠" hint="없으면 비워 두세요. 고객 화면에서 쇼츠 영역이 통째로 빠져요.">
+        <Card title="현장 영상" hint="유튜브 쇼츠와 일반 유튜브 영상(분양사·건설사 광고 등)을 모두 넣을 수 있어요. 쇼츠는 세로, 일반 영상은 가로로 보여요. 없으면 비워 두세요. 고객 화면에서 영상 영역이 통째로 빠져요.">
           {errors.shorts && <p className="field-error has-error">{errors.shorts}</p>}
           {s.shorts.map((sh, i) => (
             <div className="short-edit" key={sh.id}>
               <div className="plan-edit-row">
-                <input value={sh.title} placeholder="제목 (예: 거실 미리보기)" aria-label="쇼츠 제목" onChange={(e) => set('shorts', s.shorts.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
-                <button type="button" className="icon-btn" aria-label="쇼츠 삭제" onClick={() => set('shorts', s.shorts.filter((_, j) => j !== i))}>
+                <input value={sh.title} placeholder="제목 (예: 거실 미리보기)" aria-label="영상 제목" onChange={(e) => set('shorts', s.shorts.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
+                <button type="button" className="icon-btn" aria-label="영상 삭제" onClick={() => set('shorts', s.shorts.filter((_, j) => j !== i))}>
                   <Icon name="trash" size={16} />
                 </button>
               </div>
-              <input type="url" inputMode="url" value={sh.url} placeholder="https://youtube.com/shorts/..." aria-label="쇼츠 주소" onChange={(e) => set('shorts', s.shorts.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
+              <input type="url" inputMode="url" value={sh.url} placeholder="유튜브 영상 URL (쇼츠 또는 일반 영상)" aria-label="유튜브 영상 URL" onChange={(e) => set('shorts', s.shorts.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
             </div>
           ))}
           <button type="button" className="add-btn" onClick={() => set('shorts', [...s.shorts, { id: newUuid(), title: '', url: '' }])}>
-            <Icon name="plus" size={16} /> 쇼츠 추가
+            <Icon name="plus" size={16} /> 영상 추가
           </button>
         </Card>
 

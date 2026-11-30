@@ -112,6 +112,10 @@ export interface CustomerRequest {
   typeId: string | null;
   kind: RequestKind;
   source: RequestSource;
+  /** Soft delete (migration 20261202_njs_soft_delete_push.sql). Deleted rows are hidden from the inbox. */
+  deletedAt: string | null;
+  /** false until the soft-delete migration is applied: the 접수 삭제 button stays disabled. */
+  canSoftDelete: boolean;
   customerName: string;
   customerPhone: string;
   preferredAt: string | null;

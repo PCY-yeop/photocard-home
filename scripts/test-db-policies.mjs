@@ -36,12 +36,18 @@ await db.exec(`
 await db.exec(read('supabase/naejipshorts-bootstrap.sql'));
 // NJS_CONTROL=1 drops section 6 (price guard) to prove the tests catch the leak: they must FAIL then.
 const control = process.env.NJS_CONTROL === '1';
+// NJS_SKIP=20261201 skips migrations whose file name starts with a listed prefix (production has not applied 20261201).
+const skip = [...(process.env.NJS_SKIP ?? '').split(','), ...(process.argv.includes('--prod') ? ['20261201'] : [])].map((x) => x.trim()).filter(Boolean);
+const applied = [];
 for (const f of readdirSync(new URL('../supabase/migrations/', import.meta.url)).sort()) {
+  if (skip.some((prefix) => f.startsWith(prefix))) continue;
+  applied.push(f);
   let sql = read(`supabase/migrations/${f}`);
   if (control) sql = sql.replace(/-- 6\. Price guard[\s\S]*?(?=\ncommit;)/, '');
   await db.exec(sql);
 }
 if (control) console.log('CONTROL RUN: price guard removed — failures below are expected');
+console.log('migrations:', applied.join(', '));
 console.log('ok - bootstrap + migrations applied on Postgres', (await db.query('show server_version')).rows[0].server_version);
 
 // ---- seed (as owner) ------------------------------------------------------------------
@@ -200,17 +206,20 @@ await test('관리자: 접수 조회·상태 변경, service_role만 알림을 �
   const r = await as('authenticated', ADMIN, 'select id, request_kind from public.njs_requests');
   assert.equal(r.rows.length, 2);
   const visitId = r.rows.find((x) => x.request_kind === 'visit').id;
-  assert.equal((await as('authenticated', ADMIN, `update public.njs_requests set status = 'confirmed' where id = $1`, [visitId])).affected, 1);
+  // Claim while the request is still 'new' (20261202: handled requests are no longer alerted).
   assert.match((await as('authenticated', ADMIN, 'select * from public.njs_claim_notifications()')).error ?? '', /permission denied/);
   const claimed = await as('service_role', null, 'select * from public.njs_claim_notifications()');
   assert.equal(claimed.rows.length, 1);
   assert.equal((await as('service_role', null, 'select * from public.njs_claim_notifications()')).rows.length, 0, 'no second claim');
+  assert.equal((await as('authenticated', ADMIN, `update public.njs_requests set status = 'confirmed' where id = $1`, [visitId])).affected, 1);
 });
 
 // ---- manual requests (20261201_njs_manual_requests.sql) ------------------------------
+const hasManual = applied.some((f) => f.startsWith('20261201'));
+const testManual = hasManual ? test : async (name) => console.log(`skip - ${name} (20261201 not applied)`);
 const insertManual = `insert into public.njs_requests (site_id, type_id, request_kind, customer_name, customer_phone, preferred_at, contact_consent, source, status)
   values ($1, $2, $3, '전화고객', '010-5555-6666', $4, true, $5, $6) returning id`;
-await test('관리자: 전화·문자 접수를 직접 추가 (비공개 현장·지난 시각·바로 예약 확정 가능)', async () => {
+await testManual('관리자: 전화·문자 접수를 직접 추가 (비공개 현장·지난 시각·바로 예약 확정 가능)', async () => {
   const past = new Date(Date.now() - 3600000).toISOString();
   const a = await as('authenticated', ADMIN, insertManual, [S_DRAFT, null, 'visit', past, 'phone', 'confirmed']);
   assert.ok(!a.error, a.error);
@@ -221,7 +230,7 @@ await test('관리자: 전화·문자 접수를 직접 추가 (비공개 현장�
   const wrongType = await as('authenticated', ADMIN, insertManual, [S_PUBLIC, T_HIDDEN, 'consultation', null, 'phone', 'new']);
   assert.ok(wrongType.error, 'type must belong to the site');
 });
-await test('직접 추가한 방문예약은 SMS 알림을 만들지 않고, 웹 방문예약은 계속 만든다', async () => {
+await testManual('직접 추가한 방문예약은 SMS 알림을 만들지 않고, 웹 방문예약은 계속 만든다', async () => {
   const r = await db.query(`select r.source, r.request_kind, count(n.id)::int as n from public.njs_requests r left join public.njs_notifications n on n.request_id = r.id group by 1, 2 order by 1, 2`);
   assert.deepEqual(r.rows, [
     { source: 'phone', request_kind: 'visit', n: 0 },
@@ -230,7 +239,7 @@ await test('직접 추가한 방문예약은 SMS 알림을 만들지 않고, 웹
     { source: 'web', request_kind: 'visit', n: 1 },
   ]);
 });
-await test('비로그인·권한 없는 로그인 사용자는 직접 추가(source/status 지정)를 할 수 없다', async () => {
+await testManual('비로그인·권한 없는 로그인 사용자는 직접 추가(source/status 지정)를 할 수 없다', async () => {
   const anon = await as('anon', null, `insert into public.njs_requests (site_id, request_kind, customer_name, customer_phone, contact_consent, source) values ($1, 'consultation', 'x', '010-1234-5678', true, 'phone')`, [S_PUBLIC]);
   assert.match(anon.error ?? '', /permission denied/);
   const anonStatus = await as('anon', null, `insert into public.njs_requests (site_id, request_kind, customer_name, customer_phone, contact_consent, status) values ($1, 'consultation', 'x', '010-1234-5678', true, 'contacted')`, [S_PUBLIC]);
@@ -239,6 +248,58 @@ await test('비로그인·권한 없는 로그인 사용자는 직접 추가(sou
   assert.match(user.error ?? '', /row-level security/);
   const userWeb = await as('authenticated', USER, `insert into public.njs_requests (site_id, request_kind, customer_name, customer_phone, contact_consent) values ($1, 'consultation', 'x', '010-1234-5678', true)`, [S_PUBLIC]);
   assert.ok(!userWeb.error, 'a signed-in customer can still use the normal web form');
+});
+
+// ---- soft delete + push subscriptions (20261202_njs_soft_delete_push.sql) -------------
+const webVisit = `insert into public.njs_requests (site_id, request_kind, customer_name, customer_phone, preferred_at, contact_consent) values ($1, 'visit', $2, '010-2222-3333', $3, true)`;
+const idOf = async (name) => (await db.query(`select id from public.njs_requests where customer_name = $1`, [name])).rows[0].id;
+const alertOf = async (id) => (await db.query(`select status, last_error from public.njs_notifications where request_id = $1`, [id])).rows[0];
+
+await test('관리자: 접수 삭제는 복구 가능한 방식(deleted_at), 미처리 알림은 취소되고 다시 꺼내지지 않는다', async () => {
+  assert.ok(!(await as('anon', null, webVisit, [S_PUBLIC, '삭제대상', future])).error);
+  const id = await idOf('삭제대상');
+  assert.equal((await alertOf(id)).status, 'pending');
+  const del = await as('authenticated', ADMIN, `update public.njs_requests set deleted_at = now() where id = $1`, [id]);
+  assert.equal(del.affected, 1, del.error);
+  const row = (await db.query(`select deleted_at, deleted_by from public.njs_requests where id = $1`, [id])).rows[0];
+  assert.ok(row.deleted_at, 'row is kept (restorable)');
+  assert.equal(row.deleted_by, ADMIN, 'deleted_by is stamped by trigger');
+  assert.deepEqual(await alertOf(id), { status: 'failed', last_error: '접수 삭제' });
+  assert.equal((await as('service_role', null, 'select * from public.njs_claim_notifications()')).rows.length, 0);
+  // Restore
+  assert.equal((await as('authenticated', ADMIN, `update public.njs_requests set deleted_at = null where id = $1`, [id])).affected, 1);
+  assert.equal((await db.query(`select deleted_by from public.njs_requests where id = $1`, [id])).rows[0].deleted_by, null);
+  await as('authenticated', ADMIN, `update public.njs_requests set deleted_at = now() where id = $1`, [id]);
+});
+await test('비로그인·권한 없는 사용자는 접수를 삭제할 수 없고, 관리자도 연락처 등 다른 열은 못 바꾼다', async () => {
+  assert.ok(!(await as('anon', null, webVisit, [S_PUBLIC, '보호대상', future])).error);
+  const id = await idOf('보호대상');
+  assert.match((await as('anon', null, `update public.njs_requests set deleted_at = now() where id = $1`, [id])).error ?? '', /permission denied/);
+  assert.equal((await as('authenticated', USER, `update public.njs_requests set deleted_at = now() where id = $1`, [id])).affected ?? 0, 0);
+  assert.equal((await db.query(`select deleted_at from public.njs_requests where id = $1`, [id])).rows[0].deleted_at, null);
+  assert.match((await as('authenticated', ADMIN, `update public.njs_requests set customer_phone = '010-9999-9999' where id = $1`, [id])).error ?? '', /permission denied/);
+});
+await test('알림 꺼내기는 처리된 접수와 하루 지난 알림을 건너뛴다', async () => {
+  const id = await idOf('보호대상'); // still 'new', alert pending → claimable
+  await as('authenticated', ADMIN, `update public.njs_requests set status = 'contacted' where id = $1`, [id]);
+  assert.equal((await as('service_role', null, 'select * from public.njs_claim_notifications()')).rows.length, 0, 'handled request is not alerted');
+  await as('authenticated', ADMIN, `update public.njs_requests set status = 'new' where id = $1`, [id]);
+  await db.query(`update public.njs_notifications set created_at = now() - interval '2 days' where request_id = $1`, [id]);
+  assert.equal((await as('service_role', null, 'select * from public.njs_claim_notifications()')).rows.length, 0, 'stale alert is not sent');
+  await db.query(`update public.njs_notifications set created_at = now() where request_id = $1`, [id]);
+  assert.equal((await as('service_role', null, 'select * from public.njs_claim_notifications()')).rows.length, 1, 'fresh alert for a new request is sent');
+});
+await test('푸시 구독: 관리자만 자기 기기를 등록·수정·삭제하고, 서버(service_role)는 전체를 읽는다', async () => {
+  const ins = `insert into public.njs_push_subscriptions (endpoint, p256dh, auth, device_label) values ($1, 'p', 'a', '휴대폰') on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth, device_label = excluded.device_label, enabled = true`;
+  assert.ok(!(await as('authenticated', ADMIN, ins, ['https://push.example/admin-phone'])).error);
+  assert.ok(!(await as('authenticated', ADMIN, ins, ['https://push.example/admin-phone'])).error, 'upsert again (same device)');
+  assert.equal((await db.query(`select user_id from public.njs_push_subscriptions`)).rows[0].user_id, ADMIN);
+  assert.match((await as('authenticated', USER, ins, ['https://push.example/user'])).error ?? '', /row-level security/);
+  assert.match((await as('anon', null, ins, ['https://push.example/anon'])).error ?? '', /permission denied/);
+  assert.equal((await as('authenticated', USER, 'select * from public.njs_push_subscriptions')).rows.length, 0);
+  assert.match((await as('anon', null, 'select * from public.njs_push_subscriptions')).error ?? '', /permission denied/);
+  assert.equal((await as('service_role', null, 'select endpoint from public.njs_push_subscriptions')).rows.length, 1);
+  assert.equal((await as('authenticated', ADMIN, `delete from public.njs_push_subscriptions where endpoint = $1`, ['https://push.example/admin-phone'])).affected, 1);
 });
 
 console.log(`\n${passed} passed`);

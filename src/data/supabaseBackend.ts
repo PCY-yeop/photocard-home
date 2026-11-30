@@ -93,6 +93,8 @@ function requestFromRow(r: Row): CustomerRequest {
     typeId: r.type_id,
     kind: r.request_kind,
     source: r.source ?? 'web',
+    deletedAt: r.deleted_at ?? null,
+    canSoftDelete: 'deleted_at' in r, // column exists only after migration 20261202
     customerName: r.customer_name,
     customerPhone: r.customer_phone,
     preferredAt: r.preferred_at,
@@ -239,18 +241,41 @@ export function createSupabaseBackend(url: string, key: string): Backend {
     async adminListRequests() {
       const { data, error } = await sb.from('njs_requests').select('*').order('created_at', { ascending: false }).limit(500);
       fail(error, '접수 목록 불러오기');
-      return (data ?? []).map(requestFromRow);
+      // Soft-deleted rows stay in the table (restorable) but never show in the inbox or the new count.
+      return (data ?? []).map(requestFromRow).filter((r) => !r.deletedAt);
     },
 
     async adminGetRequest(id) {
       const { data, error } = await sb.from('njs_requests').select('*').eq('id', id).maybeSingle();
       fail(error, '접수 불러오기');
-      return data ? requestFromRow(data) : null;
+      const req = data ? requestFromRow(data) : null;
+      return req && !req.deletedAt ? req : null;
     },
 
     async adminUpdateRequestStatus(id, status) {
       const { error } = await sb.from('njs_requests').update({ status }).eq('id', id);
       fail(error, '상태 변경');
+    },
+
+    async adminDeleteRequest(id) {
+      // deleted_by is filled by a trigger (auth.uid()). RLS: only njs_is_admin() may update.
+      const { error } = await sb.from('njs_requests').update({ deleted_at: new Date().toISOString() }).eq('id', id);
+      if (error && /deleted_at/.test(error.message)) throw new BackendError('삭제 기능에 필요한 DB 변경(20261202 마이그레이션)이 아직 적용되지 않았어요.', { cause: error });
+      fail(error, '접수 삭제');
+    },
+
+    async adminSavePushSubscription(sub) {
+      const { error } = await sb.from('njs_push_subscriptions').upsert(
+        { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth, device_label: sub.deviceLabel, enabled: true },
+        { onConflict: 'endpoint' },
+      );
+      if (error && /njs_push_subscriptions/.test(error.message)) throw new BackendError('알림 기능에 필요한 DB 변경(20261202 마이그레이션)이 아직 적용되지 않았어요.', { cause: error });
+      fail(error, '알림 설정 저장');
+    },
+
+    async adminDeletePushSubscription(endpoint) {
+      const { error } = await sb.from('njs_push_subscriptions').delete().eq('endpoint', endpoint);
+      fail(error, '알림 끄기');
     },
 
     async adminCreateRequest(req) {

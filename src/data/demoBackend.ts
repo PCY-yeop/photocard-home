@@ -5,7 +5,7 @@ import type { CustomerRequest, RequestNotification, Site } from '../types';
 import { BackendError, newUuid, type AdminSession, type Backend } from './backend';
 import { demoSites } from './demoSeed';
 
-const KEY = 'naejipshorts:demo:v2';
+const KEY = 'naejipshorts:demo:v3';
 const AUTH_KEY = 'naejipshorts:demo-auth';
 export const DEMO_ACCOUNTS = { admin: 'admin@demo.test', user: 'user@demo.test', password: 'demo1234' };
 
@@ -80,7 +80,7 @@ export const demoBackend: Backend = {
     if (req.typeId && !site.types.some((t) => t.id === req.typeId && t.active)) throw new BackendError('선택한 타입을 찾을 수 없어요.');
     if (req.kind === 'visit' && (!req.preferredAt || new Date(req.preferredAt) <= new Date())) throw new BackendError('희망 일시를 다시 선택해 주세요.');
     const id = newUuid();
-    store.requests.unshift({ ...req, id, source: 'web', status: 'new', createdAt: new Date().toISOString() });
+    store.requests.unshift({ ...req, id, source: 'web', status: 'new', createdAt: new Date().toISOString(), deletedAt: null, canSoftDelete: true });
     // Mirrors the njs_enqueue_visit_notification trigger: one pending SMS per new visit request.
     if (req.kind === 'visit') store.notifications[id] = { status: 'pending', attempts: 0, lastError: '', sentAt: null };
     save(store);
@@ -169,13 +169,14 @@ export const demoBackend: Backend = {
   async adminListRequests() {
     requireAdmin();
     await wait();
-    return load().requests.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return load().requests.filter((r) => !r.deletedAt).map((r) => ({ ...r, canSoftDelete: true })).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
 
   async adminGetRequest(id) {
     requireAdmin();
     await wait();
-    return load().requests.find((r) => r.id === id) ?? null;
+    const r = load().requests.find((x) => x.id === id && !x.deletedAt);
+    return r ? { ...r, canSoftDelete: true } : null;
   },
 
   async adminCreateRequest(req) {
@@ -189,9 +190,33 @@ export const demoBackend: Backend = {
     if (req.kind === 'visit' && !req.preferredAt) throw new BackendError('방문 일시를 입력해 주세요.');
     const id = newUuid();
     // Manual entries never enqueue an SMS (mirrors the trigger in 20261201_njs_manual_requests.sql).
-    store.requests.unshift({ ...req, id, createdAt: new Date().toISOString() });
+    store.requests.unshift({ ...req, id, createdAt: new Date().toISOString(), deletedAt: null, canSoftDelete: true });
     save(store);
     return id;
+  },
+
+  async adminDeleteRequest(id) {
+    requireAdmin();
+    await wait(400);
+    const store = load();
+    const req = store.requests.find((r) => r.id === id && !r.deletedAt);
+    if (!req) throw new BackendError('접수를 찾을 수 없어요.');
+    if (req.customerName.includes('삭제실패')) throw new BackendError('접수를 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.'); // demo-only failure path
+    req.deletedAt = new Date().toISOString();
+    // Mirrors the migration: pending alerts for a deleted request are cancelled.
+    const n = store.notifications[id];
+    if (n && (n.status === 'pending' || n.status === 'failed')) store.notifications[id] = { ...n, status: 'failed', lastError: '접수 삭제' };
+    save(store);
+  },
+
+  async adminSavePushSubscription(sub) {
+    requireAdmin();
+    localStorage.setItem('naejipshorts:demo-push', JSON.stringify(sub));
+  },
+
+  async adminDeletePushSubscription() {
+    requireAdmin();
+    localStorage.removeItem('naejipshorts:demo-push');
   },
 
   async adminUpdateRequestStatus(id, status) {

@@ -36,8 +36,13 @@ export interface Backend {
   adminListRequests(): Promise<CustomerRequest[]>; // newest first
   adminGetRequest(id: string): Promise<CustomerRequest | null>;
   adminUpdateRequestStatus(id: string, status: RequestStatus): Promise<void>;
-  /** Adds a phone/SMS request typed in by the operator. Returns the new request id. */
+  /** Adds a phone/SMS request typed in by the operator. Returns the new request id. (UI removed; needs 20261201, not applied.) */
   adminCreateRequest(req: AdminNewRequest): Promise<string>;
+  /** Soft-deletes a request (sets deleted_at). Restorable by clearing deleted_at. Needs 20261202. */
+  adminDeleteRequest(id: string): Promise<void>;
+  /** Stores / removes this device's Web Push subscription for the signed-in admin. Needs 20261202. */
+  adminSavePushSubscription(sub: { endpoint: string; p256dh: string; auth: string; deviceLabel: string }): Promise<void>;
+  adminDeletePushSubscription(endpoint: string): Promise<void>;
   adminGetNotification(requestId: string): Promise<RequestNotification | null>;
   uploadImage(siteId: string, file: Blob): Promise<string>; // returns public URL
 }

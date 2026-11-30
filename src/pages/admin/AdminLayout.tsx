@@ -4,6 +4,17 @@ import { backend } from '../../data';
 import { DEMO_ACCOUNTS } from '../../data/demoBackend';
 import { useAsync, useAuth } from '../../data/useData';
 import { useAutoRefresh } from '../../lib/useAutoRefresh';
+import { navigate } from '../../router';
+import { AppSettings } from './AppSettings';
+
+/** Signs out of Supabase first, then goes to the customer home. Going back to /admin shows only the login screen. */
+async function signOutToHome() {
+  try {
+    await backend.signOut();
+  } finally {
+    navigate('/', { replace: true });
+  }
+}
 
 /** Guards every /admin page: needs a login session AND njs_is_admin(). Data is protected again by RLS. */
 export function AdminGate({ children }: { children: ReactNode }) {
@@ -16,7 +27,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
         <div className="login-box">
           <h1>접근 권한이 없어요</h1>
           <p className="muted">{auth.session.email} 계정에는 내집쇼츠 관리자 권한이 없어요. 운영자에게 권한을 요청해 주세요.</p>
-          <button className="btn btn-outline btn-block" onClick={() => backend.signOut()}>
+          <button className="btn btn-outline btn-block" onClick={signOutToHome}>
             로그아웃
           </button>
         </div>
@@ -89,6 +100,7 @@ function Login() {
 export function AdminHeader({ active }: { active: 'sites' | 'requests' }) {
   const { data: requests, reload } = useAsync(() => backend.adminListRequests(), [active]);
   useAutoRefresh(reload); // new customer requests show up in the badge without reloading the page
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const newCount = requests?.filter((r) => r.status === 'new').length ?? 0;
   useEffect(() => {
     // Visible in the browser tab title even when the Studio tab is in the background.
@@ -100,10 +112,16 @@ export function AdminHeader({ active }: { active: 'sites' | 'requests' }) {
         <a href="/admin" className="brand-text">
           내집쇼츠 <em>Studio</em>
         </a>
-        <button className="icon-btn" aria-label="로그아웃" title="로그아웃" onClick={() => backend.signOut()}>
-          <Icon name="logout" size={22} />
-        </button>
+        <div className="admin-header-actions">
+          <button className="icon-btn" aria-label="앱 설치 · 알림" title="앱 설치 · 알림" onClick={() => setSettingsOpen(true)}>
+            <Icon name="bell" size={22} />
+          </button>
+          <button className="icon-btn" aria-label="로그아웃" title="로그아웃" onClick={signOutToHome}>
+            <Icon name="logout" size={22} />
+          </button>
+        </div>
       </div>
+      {settingsOpen && <AppSettings onClose={() => setSettingsOpen(false)} />}
       <nav className="admin-tabs">
         <a href="/admin" className={active === 'sites' ? 'on' : ''}>
           현장 관리

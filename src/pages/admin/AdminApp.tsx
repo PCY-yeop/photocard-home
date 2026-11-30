@@ -1,9 +1,8 @@
 // Lazy-loaded admin bundle (/admin/*). Kept out of the public bundle.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
 import { navigate, type Route } from '../../router';
 import { AdminGate, AdminHeader } from './AdminLayout';
-import { AdminRequestNew } from './AdminRequestNew';
 import { AdminRequest, AdminRequests } from './AdminRequests';
 import { AdminSiteEdit } from './AdminSiteEdit';
 import { AdminSites } from './AdminSites';
@@ -17,9 +16,15 @@ export default function AdminApp({ route }: { route: Route }) {
   else if (route.name === 'adminSiteNew') page = <AdminSiteEdit key="new" />;
   else if (route.name === 'adminSiteEdit') page = <AdminSiteEdit key={route.id} id={route.id} />;
   else if (route.name === 'adminRequests') page = <AdminRequests />;
-  else if (route.name === 'adminRequestNew') page = <AdminRequestNew />;
+  else if (route.name === 'adminRequestNew') page = <RedirectToInbox />; // 직접 추가 removed: never show the form
   else if (route.name === 'adminRequest') page = <AdminRequest key={route.id} id={route.id} />;
   return <AdminGate>{page}</AdminGate>;
+}
+
+/** /admin/requests/new no longer opens a form (직접 추가 was removed); send it to the inbox. */
+function RedirectToInbox() {
+  useEffect(() => navigate('/admin/requests', { replace: true }), []);
+  return null;
 }
 
 /** PC: site list on the left, editor on the right, both on one screen. */

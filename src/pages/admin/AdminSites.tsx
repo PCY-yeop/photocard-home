@@ -104,8 +104,8 @@ export function AdminSites({ embedded = false, selectedId, reloadToken = 0 }: { 
           <h1>현장 관리</h1>
           <p>위에 있는 현장부터 홈에 먼저 보여요.</p>
         </div>
-        <a className="btn btn-navy" href="/admin/sites/new">
-          <Icon name="plus" size={18} /> 현장 추가
+        <a className="btn btn-sm btn-navy" href="/admin/sites/new">
+          <Icon name="plus" size={16} /> 현장 추가
         </a>
       </section>
 

@@ -4,6 +4,127 @@
 
 ---
 
+## 2026-11-30 · 지시 1~12 반영: 로그아웃·PWA/푸시·접수함 정리·접수 상세·삭제·홈 문구·블로그/문자·영상 (Claude Code)
+
+운영 DB 마이그레이션 적용, 실제 접수 삭제, 실문자·실푸시 발송은 하지 않았어요.
+
+### 배포 정보
+- 커밋: (푸시 후 아래 '운영 확인'에 기록)
+- Vercel: (배포 후 기록)
+
+### 반영 내용 (번호 = 지시 번호)
+1. **로그아웃 → 고객 홈**
+   - Supabase 로그아웃이 끝난 뒤 `/`로 이동해요(`AdminLayout.tsx`의 `signOutToHome`). 권한 없음 화면의 로그아웃도 같아요.
+   - 뒤로가기로 `/admin/...`에 돌아가면 로그인 화면만 나오고 접수 정보는 보이지 않아요.
+2. **Studio PWA와 웹 푸시**
+   - **설치**
+     - `public/studio.webmanifest`: `start_url`·`scope`가 `/admin`, standalone, 아이콘은 기존 원형 로고(이전 사이트 `img/logo-circle.png`)로 만든 `public/icons/studio-192.png`, `studio-512.png`, `studio-apple-180.png`.
+     - 매니페스트, 아이콘, 서비스 워커(`public/studio-sw.js`, scope `/admin`)는 **관리자 페이지에서만** 붙여요(`src/lib/pwa.ts`, `App.tsx`). 고객 페이지에는 없어요.
+   - **설정 화면**: 관리자 상단의 종 아이콘 → '앱 설치 · 알림' 창(`AppSettings.tsx`). 관리자 화면에만 있어요.
+     - 설치 버튼(Chrome 설치 이벤트가 있을 때), iPhone 안내('공유 → 홈 화면에 추가'), 일반 안내.
+     - '알림 받기'를 누를 때만 알림 권한을 요청해요. 기기별로 켜고 끌 수 있어요.
+     - iPhone은 설치한 앱에서만 알림을 켤 수 있게 안내해요.
+   - **푸시 발송**
+     - Edge Function `supabase/functions/njs-admin-push/`(미배포)가 대기열(`njs_notifications`)에서 알림을 꺼내 등록된 관리자 기기마다 보내요.
+     - 내용은 제목 '내집쇼츠 Studio', 본문 '새 방문예약이 접수됐어요'뿐이에요. 고객 이름·연락처·문의 내용은 넣지 않아요.
+     - 알림을 누르면 `/admin/requests`가 열려요.
+     - 만료된 구독(404/410)은 자동으로 지워요.
+   - 접수함 자동 갱신(20초, 탭 복귀 시)은 그대로예요.
+3. **접수함 상단**
+   - 제목 옆에는 '새로고침'만 남겼어요. '직접 추가' 버튼과 `AdminRequestNew.tsx`는 삭제했어요.
+   - `/admin/requests/new`로 직접 들어가면 폼 없이 `/admin/requests`로 이동해요.
+   - '전체 현장 / 종류 / 상태' 필터와 그 여백을 없앴어요. 최신순 목록, 새 요청 건수, 자동 갱신은 그대로예요.
+   - `20261201_njs_manual_requests.sql`은 운영에 적용하지 않아요(파일만 보관).
+4. **'+ 현장 추가' 버튼**: '새로고침'과 같은 공통 스타일 `.btn-sm`에 남색 변형 `.btn-sm.btn-navy`를 씌웠어요. 높이 34px, 글자 13px, 좌우 여백 10px, 폭은 문구에 맞춰요.
+5. **접수 상세 버튼**
+   - 상태 버튼 줄을 3단으로 바꿨어요: [전화하기][문자 보내기] / [복사하기][종료] / [접수 삭제](전체 폭, 빨간 글자·테두리).
+   - 전화는 `tel:`, 문자는 고객 번호가 들어간 `sms:`예요. 자동 발송은 없어요.
+   - 복사 형식: '현장 / 방문일시(한국 시간, 연도 포함) / 이름 / 연락처 / 문의내용', 없는 값은 '미입력'. 성공하면 '접수 정보를 복사했어요', 실패하면 선택된 텍스트 칸이 나와요.
+   - '종료'만 상태를 바꿔요. 이미 종료면 '종료됨'으로 비활성. 전화·문자·복사는 상태를 바꾸지 않아요.
+   - 상세에서 'SMS 알림' 줄을 뺐어요.
+6. **접수 삭제** (복구 가능)
+   - 확인창 제목 '접수 삭제', 문구 '이 접수를 삭제할까요?', 버튼 [취소][삭제].
+   - 성공하면 목록으로 이동하고 목록과 건수가 갱신돼요. 실패하면 상세에 남고 오류를 보여줘요.
+   - 삭제된 접수는 목록, 상세, 새 요청 건수에서 빠져요. 화면에서 걸러서, 마이그레이션 전후 모두 동작해요.
+   - **DB 변경이 필요해요** → `supabase/migrations/20261202_njs_soft_delete_push.sql` (미적용).
+     - 적용 전에는 **'접수 삭제' 버튼이 비활성**이고, '삭제 기능은 DB 변경 적용 후 사용할 수 있어요' 안내가 나와요. 행에 `deleted_at` 열이 있는지로 판단해요.
+9. **홈 제목**: '추천 분양 현장' → '분양 현장'. 지역 탭이면 'OO 분양 현장'이에요. PC와 모바일 같아요.
+10. **블로그 링크**: 채널 띠의 '블로그'를 `https://blog.naver.com/myshorts`로 연결했어요.
+    - 확정값이라 `src/config.ts` 기본값으로 넣었어요. 그래서 **Vercel에 `VITE_NJS_BLOG_HOME_URL`을 등록하지 않아도 돼요**. 등록하면 그 값이 우선해요.
+    - 현장 상세의 블로그 버튼은 현장별 글 주소를 그대로 써요.
+11. **문자 링크**
+    - 채널 띠 순서는 쇼츠 / 인스타 / 블로그 / 문자, 한 줄에 같은 폭이에요.
+    - '문자'와 홈 하단 '문자 문의', PC 상단 '문자 문의'는 `sms:01022844859`로 연결돼요. `config.ts` 기본값 010-2284-4859라서 **Vercel 등록은 필요 없어요**.
+    - 관리자 '문자 보내기'는 각 고객 번호로 연결돼요.
+12. **영상**
+    - '현장 쇼츠' → **'현장 영상'**, 관리자 카드도 '현장 영상'이고 입력 칸은 '유튜브 영상 URL'이에요.
+    - 쇼츠(`/shorts/`)는 세로, 일반 영상(`watch?v=`, `youtu.be`, `embed`, `live`, m.·music. 도메인)은 가로 썸네일과 가로 재생 창이에요.
+    - 누른 영상만 재생돼요. 영상이 없으면 제목과 영역이 숨겨져요. 기존 쇼츠도 그대로 재생돼요.
+    - 홈 '쇼츠' 버튼은 내집쇼츠 채널 그대로예요.
+
+### 새 마이그레이션 `20261202_njs_soft_delete_push.sql` (미적용, 단독 적용 가능)
+- 20261201과 상관없이 적용돼요. 운영과 같은 조건(20261201 제외)에서 `npm run test:db:prod`로 검증했어요.
+- **접수 삭제**
+  - `njs_requests.deleted_at`, `deleted_by` 추가. `authenticated`에 `update (deleted_at)` 권한을 주지만, 기존 관리자 수정 정책이 관리자만 허용해요. `deleted_by`는 트리거가 채워요.
+  - 삭제하면 그 접수의 미처리 알림을 '접수 삭제'로 취소해요.
+  - 복구 SQL: `update public.njs_requests set deleted_at = null where id = '<접수 id>';`
+- **알림 꺼내기 조건 강화** (`njs_claim_notifications` 교체): 삭제된 접수, 이미 처리된(new가 아닌) 접수, 하루 넘은 알림은 건너뛰어요. 푸시를 처음 켤 때 예전 테스트 접수 알림이 한꺼번에 가는 것도 막아요.
+- **`njs_push_subscriptions`**: 관리자 본인 기기만 등록·수정·삭제해요(RLS). Edge Function은 `service_role`로 읽어요.
+
+### 웹 푸시를 켜려면 (실제 값은 운영자가 준비)
+1. `20261202_njs_soft_delete_push.sql` 적용 (사용자 확인 후)
+2. VAPID 키 생성: `npx web-push generate-vapid-keys`
+3. Edge Function `njs-admin-push` 배포. Secrets는 `NJS_WEBHOOK_SECRET`, `NJS_VAPID_PUBLIC_KEY`, `NJS_VAPID_PRIVATE_KEY`, `NJS_VAPID_SUBJECT`(mailto: 또는 사이트 주소). `SUPABASE_URL`과 `SUPABASE_SERVICE_ROLE_KEY`는 Supabase가 자동으로 넣어줘요.
+4. Database Webhook: `njs_notifications` INSERT → `njs-admin-push`, 헤더 `x-njs-webhook-secret`
+5. Vercel Production 환경변수 `VITE_NJS_VAPID_PUBLIC_KEY` = 위 공개키 → 재배포
+6. 관리자 휴대폰에서 Studio 설치 → '앱 설치 · 알림' → '알림 받기' → 테스트 접수로 수신 확인 (사용자 확인 후)
+- 예전 SMS 함수 `njs-visit-sms`는 쓰지 않아요(배포 안 함).
+
+### 검증 결과 (로컬 데모: 390px 모바일, 1440px PC)
+- **고객 홈**
+  - 제목 '분양 현장', PC는 제목과 지역 탭이 한 줄.
+  - 채널 4개가 순서대로 한 줄, 같은 폭(모바일 98px, PC 132px). 블로그 `https://blog.naver.com/myshorts`, 문자 `sms:01022844859`.
+  - 모바일 하단 '문자 문의'와 PC 상단 '문자 문의'도 같은 링크예요.
+  - 고객 페이지에는 매니페스트가 없어요.
+- **영상**
+  - 쇼츠 2개와 일반 영상 1개인 현장: 세로 150×267 두 개, 가로 279×157 하나.
+  - 일반 영상만 있는 현장: 가로 358×201 한 장. 재생 창 `is-horizontal` 334×188, `embed/<id>`.
+  - 쇼츠 재생 창: `is-vertical` 334×591.
+  - 영상이 없는 현장: 제목과 영역 없음. '현장 쇼츠' 문구는 더 이상 나오지 않아요.
+- **관리자**
+  - '+ 현장 추가'와 '새로고침'이 모두 34px, 13px, 좌우 10px.
+  - 접수함 상단 버튼은 '새로고침'만, 필터 없음. `/admin/requests/new` → `/admin/requests`, 폼 없음.
+  - 상세 버튼: 모바일 175×48 두 줄 + 358×48, PC 374×48 두 줄 + 756×48. 전화 `tel:01011112222`, 문자 `sms:01011112222`.
+  - 복사
+    - 실제 클릭: '접수 정보를 복사했어요' 안내가 뜨고 OS 클립보드에 쓰기가 일어났어요.
+    - 클립보드가 막힌 경우: 선택된 텍스트 칸에 '현장: … / 방문일시: … / 이름: … / 연락처: … / 문의내용: …'.
+    - 복사 후 상태는 '미처리' 그대로.
+  - 종료: '종료' 배지와 '종료됨' 버튼, 목록에 남음.
+  - 삭제
+    - 취소 → 변화 없음.
+    - 삭제 → 목록으로 이동, '새 요청 0건 · 전체 1건', 탭 숫자 0. 데이터는 남고 `deletedAt`만 표시돼요. 삭제한 주소로 가면 '찾을 수 없어요'.
+    - 실패(데모 전용 실패 이름) → 상세에 남고 오류 표시.
+  - 로그아웃(PC·모바일): `/`로 이동, 매니페스트 제거. 뒤로가기 → '관리자 로그인'만 보이고 접수 정보 없음.
+  - 설정 창: 설치 안내, '알림 서버 설정(VAPID 키, 알림 함수 배포)이 끝나지 않아 아직 켤 수 없어요'(알림 버튼 없음). 뒤로가기로 창만 닫힘.
+- **서비스 워커**: 내장 브라우저에서는 등록이 '스크립트를 가져오는 중 알 수 없는 오류'로 실패했어요. 같은 파일을 일반 요청으로 받으면 정상이라 이 창의 제한으로 보고, 운영(HTTPS)에서 다시 확인해요. 실패해도 화면에는 영향이 없어요.
+- **테스트**: `npm run build` 통과, `test:sms` 6개, `test:push` 5개, `test:db` 21개(모든 마이그레이션), `test:db:prod` 18개(운영 조건) 통과.
+  - 새 DB 테스트: 관리자 복구 가능 삭제, 삭제 시 알림 취소와 재전송 없음, 복구, 비로그인·권한 없는 사용자 삭제 불가, 관리자도 연락처 등 다른 열 수정 불가, 처리됐거나 하루 지난 알림 제외, 푸시 구독은 관리자 본인만.
+
+### 변경 파일
+- 신규
+  - 앱: `src/lib/pwa.ts`, `src/pages/admin/AppSettings.tsx`
+  - 공개 파일: `public/studio.webmanifest`, `public/studio-sw.js`, `public/icons/studio-192.png`, `studio-512.png`, `studio-apple-180.png`
+  - Supabase: `supabase/migrations/20261202_njs_soft_delete_push.sql`, `supabase/functions/njs-admin-push/core.ts`, `index.ts`
+  - 테스트: `scripts/test-push-flow.ts`
+- 수정
+  - 공통·고객: `src/config.ts`(블로그·문자 기본값, VAPID 공개키), `src/vite-env.d.ts`, `src/types.ts`, `src/App.tsx`, `src/pages/Home.tsx`, `src/pages/SiteDetail.tsx`, `src/components/Shorts.tsx`, `src/components/Icon.tsx`, `src/lib/kst.ts`, `src/styles.css`
+  - 데이터: `src/data/backend.ts`, `supabaseBackend.ts`, `demoBackend.ts`, `demoSeed.ts`
+  - 관리자: `src/pages/admin/AdminApp.tsx`, `AdminLayout.tsx`, `AdminRequests.tsx`, `AdminSites.tsx`, `AdminSiteEdit.tsx`
+  - 기타: `scripts/test-db-policies.mjs`, `package.json`, `.env.example`, `README.md`
+- 삭제: `src/pages/admin/AdminRequestNew.tsx`
+
+---
+
 ## ▶ 재개 안내 (2026-11-30 보류 시점, 사용자가 약 1시간 뒤 이어서 진행)
 
 ### 지금 상태 한눈에

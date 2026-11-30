@@ -36,7 +36,7 @@ export function Home() {
       <section className="section home-list">
         <div className="list-head">
           <div className="section-head">
-            <h2>{tab === '전국' ? '추천 분양 현장' : `${tab} 분양 현장`}</h2>
+            <h2>{tab === '전국' ? '분양 현장' : `${tab} 분양 현장`}</h2>
             {!loading && !error && <span className="muted small">{list.length}곳</span>}
           </div>
           <div className="region-tabs" role="tablist" aria-label="지역 선택">

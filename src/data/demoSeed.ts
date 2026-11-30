@@ -54,7 +54,7 @@ export const demoSites: Site[] = [
     shorts: [
       { id: 'sh-1', title: '거실 미리보기', url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ', thumbnail: '/images/shorts-living.jpg' },
       { id: 'sh-2', title: '주방 미리보기', url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ', thumbnail: '/images/shorts-dining.jpg' },
-      { id: 'sh-3', title: '단지 둘러보기', url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+      { id: 'sh-3', title: '분양 홍보 영상 (일반 영상)', url: 'https://www.youtube.com/watch?v=demoVideo01' },
     ],
     published: true,
     sortOrder: 1,
@@ -85,7 +85,7 @@ export const demoSites: Site[] = [
     price: '',
     pricePublic: true,
     benefits: '',
-    shorts: [{ id: 'sh-4', title: '현장 소개', url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ' }],
+    shorts: [{ id: 'sh-4', title: '건설사 광고 영상 (일반 영상)', url: 'https://youtu.be/demoVideo02' }],
     published: true,
     sortOrder: 2,
     createdAt: day('2026-11-12'),
