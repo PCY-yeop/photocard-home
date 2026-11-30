@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon';
 import { backend } from '../../data';
 import { useAsync } from '../../data/useData';
 import { formatKst } from '../../lib/kst';
+import { useAutoRefresh } from '../../lib/useAutoRefresh';
 import { telHref } from '../../config';
 import { REQUEST_KIND_LABEL, REQUEST_SOURCE_LABEL, REQUEST_STATUS_LABEL, type CustomerRequest, type RequestKind, type RequestNotification, type RequestStatus, type Site } from '../../types';
 import { AdminHeader } from './AdminLayout';
@@ -29,6 +30,7 @@ function StatusBadge({ status }: { status: RequestStatus }) {
 
 export function AdminRequests() {
   const { data, error, loading, reload } = useAsync(() => backend.adminListRequests(), []);
+  useAutoRefresh(reload); // new requests appear by themselves (every 20s and when the tab is reopened)
   const { sites, byId } = useSitesById();
   const [siteId, setSiteId] = useState('');
   const [kind, setKind] = useState<RequestKind | ''>('');

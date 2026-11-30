@@ -1,8 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon';
 import { backend } from '../../data';
 import { DEMO_ACCOUNTS } from '../../data/demoBackend';
 import { useAsync, useAuth } from '../../data/useData';
+import { useAutoRefresh } from '../../lib/useAutoRefresh';
 
 /** Guards every /admin page: needs a login session AND njs_is_admin(). Data is protected again by RLS. */
 export function AdminGate({ children }: { children: ReactNode }) {
@@ -86,8 +87,13 @@ function Login() {
 }
 
 export function AdminHeader({ active }: { active: 'sites' | 'requests' }) {
-  const { data: requests } = useAsync(() => backend.adminListRequests(), [active]);
+  const { data: requests, reload } = useAsync(() => backend.adminListRequests(), [active]);
+  useAutoRefresh(reload); // new customer requests show up in the badge without reloading the page
   const newCount = requests?.filter((r) => r.status === 'new').length ?? 0;
+  useEffect(() => {
+    // Visible in the browser tab title even when the Studio tab is in the background.
+    document.title = newCount ? `(${newCount}) 내집쇼츠 Studio` : '내집쇼츠 Studio';
+  }, [newCount]);
   return (
     <header className="admin-header">
       <div className="admin-header-top">
