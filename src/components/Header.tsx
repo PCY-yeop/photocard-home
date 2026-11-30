@@ -1,7 +1,8 @@
 import { config, smsHref, telHref } from '../config';
 import { Icon } from './Icon';
 
-/** Thin white top bar used on every public page. No admin link on purpose.
+/** Thin white top bar used on every public page. The small lock icon on the right opens /admin
+ *  (requested by the operator; the Studio itself still needs a login + admin rights).
  *  On PC (no fixed bottom bar) it also carries the 전화 상담 / 문자 문의 actions. */
 export function TopBar({ back }: { back?: () => void }) {
   const sms = smsHref(config.smsNumber);
@@ -25,6 +26,9 @@ export function TopBar({ back }: { back?: () => void }) {
           </a>
         )}
       </nav>
+      <a href="/admin" className="icon-btn top-studio" aria-label="관리자 Studio" title="관리자 Studio">
+        <Icon name="lock" size={20} />
+      </a>
     </header>
   );
 }

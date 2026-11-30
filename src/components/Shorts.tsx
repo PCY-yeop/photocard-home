@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { ShortVideo } from '../types';
+import { useBackToClose } from '../lib/useBackToClose';
 import { Icon } from './Icon';
 
 /** Extracts a YouTube video id from shorts/watch/youtu.be URLs. */
@@ -28,8 +29,9 @@ export function ShortThumb({ short, onOpen, fallback }: { short: ShortVideo; onO
   );
 }
 
-export function ShortsModal({ short, onClose }: { short: ShortVideo; onClose: () => void }) {
+export function ShortsModal({ short, onClose: closeNow }: { short: ShortVideo; onClose: () => void }) {
   const id = youtubeId(short.url);
+  const onClose = useBackToClose(closeNow); // phone back button closes the player, not the page
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useBackToClose } from '../lib/useBackToClose';
 import { Icon } from './Icon';
 
 /** Tappable image that opens full screen. Tap again to toggle 2x zoom; pinch zoom also works. */
@@ -17,8 +18,9 @@ export function ZoomableImage({ src, alt, className }: { src: string; alt: strin
   );
 }
 
-function Lightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+function Lightbox({ src, alt, onClose: closeNow }: { src: string; alt: string; onClose: () => void }) {
   const [zoomed, setZoomed] = useState(false);
+  const onClose = useBackToClose(closeNow); // phone back button closes the viewer, not the page
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
