@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" font-family="sans-serif">
+  <rect width="800" height="560" fill="#eef3e9"/>
+  <path d="M0 470 C200 430 420 520 800 460 L800 560 L0 560Z" fill="#cfe3f2"/>
+  <rect x="40" y="40" width="720" height="400" rx="24" fill="#f7faf4" stroke="#b9cdb0" stroke-width="4"/>
+  <path d="M60 240 H740 M400 60 V420" stroke="#d9d4c7" stroke-width="18" stroke-linecap="round"/>
+  <g fill="#ffffff" stroke="#2f4a7a" stroke-width="3">
+    <rect x="90" y="80" width="110" height="46" rx="6"/><rect x="230" y="80" width="110" height="46" rx="6"/>
+    <rect x="460" y="80" width="110" height="46" rx="6"/><rect x="600" y="80" width="110" height="46" rx="6"/>
+    <rect x="90" y="160" width="110" height="46" rx="6"/><rect x="230" y="160" width="110" height="46" rx="6"/>
+    <rect x="460" y="160" width="110" height="46" rx="6"/><rect x="600" y="160" width="110" height="46" rx="6"/>
+    <rect x="90" y="280" width="110" height="46" rx="6"/><rect x="230" y="280" width="110" height="46" rx="6"/>
+    <rect x="460" y="280" width="110" height="46" rx="6"/><rect x="600" y="280" width="110" height="46" rx="6"/>
+  </g>
+  <g fill="#2f4a7a" font-size="20" font-weight="700" text-anchor="middle">
+    <text x="145" y="110">101</text><text x="285" y="110">102</text><text x="515" y="110">103</text><text x="655" y="110">104</text>
+    <text x="145" y="190">105</text><text x="285" y="190">106</text><text x="515" y="190">107</text><text x="655" y="190">108</text>
+    <text x="145" y="310">109</text><text x="285" y="310">110</text><text x="515" y="310">111</text><text x="655" y="310">112</text>
+  </g>
+  <circle cx="400" cy="360" r="40" fill="#bcd9a8"/><text x="400" y="366" font-size="16" text-anchor="middle" fill="#3d5f2c">중앙광장</text>
+  <text x="400" y="520" font-size="22" text-anchor="middle" fill="#2f4a7a" font-weight="700">단지배치도 (예시)</text>
+</svg>

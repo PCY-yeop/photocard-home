@@ -1,3 +1,5 @@
+-- SUPERSEDED — do not run. The applied schema is supabase/naejipshorts-bootstrap.sql (njs_* tables),
+-- followed by supabase/migrations/*. Kept only as the first-round draft for reference.
 -- 내집쇼츠 Supabase schema DRAFT. Not applied anywhere yet — review before running.
 -- Mirrors src/types.ts (camelCase in TS ↔ snake_case here).
 
@@ -24,6 +26,8 @@ create table if not exists public.sites (
   updated_at    timestamptz not null default now()
 );
 
+alter table public.sites add column if not exists blog_url text not null default '';
+
 -- 방문예약 수신번호 is admin-only, so it lives in a separate table the public can never read.
 create table if not exists public.site_private (
   site_id     text primary key references public.sites(id) on delete cascade,
@@ -35,7 +39,6 @@ create table if not exists public.site_settings (
   brand_name         text not null default '내집쇼츠',
   youtube_url        text not null default '',
   instagram_url      text not null default '',
-  kakao_channel_url  text not null default '',
   default_phone      text not null default ''
 );
 

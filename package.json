@@ -1,19 +1,23 @@
 {
   "name": "naejipshorts",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:sms": "node --experimental-strip-types --no-warnings scripts/test-sms-flow.ts",
+    "test:db": "node scripts/test-db-policies.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

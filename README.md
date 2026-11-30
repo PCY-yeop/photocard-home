@@ -1,48 +1,59 @@
 # 내집쇼츠
 
-1인 운영자가 스마트폰으로 관리하는 아파트 분양 모바일 웹.
+고객이 휴대폰으로 분양 현장을 찾아 상세·블로그·쇼츠를 보고 방문 문의나 방문예약을 요청하는 모바일 웹이에요. 운영자는 별도 관리자 로그인(`/admin`)으로 현장과 접수를 관리해요.
 
-- **공개 홈페이지**: 회원가입 없이 분양 현장 열람 (검색·필터, 추천 현장, 분양 쇼츠, 최신 현장, 현장 상세, 전화·카카오톡 상담)
-- **내집쇼츠 Studio**: 현장 추가·수정·삭제, 공개 여부, 메인 노출 순서 관리
+- **고객 화면**: 회원가입 없이 열람. 홈(배너 → 쇼츠·인스타·블로그·문자 → 지역 탭 → 현장 카드), 현장 상세(5개 접이식 섹션, 쇼츠, 블로그 버튼), 방문 문의·방문예약 폼
+- **내집쇼츠 Studio** (`/admin`, 공개 화면에 링크 없음): Supabase 이메일·비밀번호 로그인 + 관리자 권한 확인, 현장·평형 타입 관리, 예약·문의 접수함
 
-현재 단계는 **클릭해 볼 수 있는 모바일 프로토타입**입니다. 데이터는 브라우저 localStorage에 저장되며 관리자 인증은 없습니다. 진행 상황과 남은 작업은 [HANDOFF.md](HANDOFF.md)를 보세요.
+진행 상황, 원격에 적용할 SQL, 운영 설정은 [HANDOFF.md](HANDOFF.md)를 보세요.
 
 ## 실행
 
-Node.js 18 이상이 필요합니다.
+Node.js 22 이상을 권장해요 (`npm run test:sms`가 Node의 TypeScript 실행 기능을 써요).
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm run build    # 타입 검사 + 프로덕션 빌드 (dist/)
+npm run dev        # http://localhost:5173
+npm run build      # 타입 검사 + 프로덕션 빌드 (dist/)
+npm run test:sms   # 방문예약 SMS 알림 흐름 테스트 (DB·문자 발송 없음)
+npm run test:db    # bootstrap + 마이그레이션을 로컬 Postgres(PGlite)에 실행해 역할별 권한 검사
 ```
 
-## 화면 주소 (해시 라우팅)
+- `.env.local`이 없으면 `npm run dev`는 **데모 모드**로 열려요. 예시 데이터는 이 브라우저에만 저장되고, 관리자 로그인은 `admin@demo.test` / `demo1234`(권한 없는 계정은 `user@demo.test`)예요.
+- Supabase에 연결하려면 `.env.example`을 `.env.local`로 복사하고 publishable key를 넣어요. 운영 빌드에 키가 없으면 데모 데이터 없이 "연결 설정이 끝나지 않았어요" 안내만 나와요.
+
+## 화면 주소
 
 | 화면 | 주소 |
 | --- | --- |
-| 모바일 홈 | `#/` |
-| 전체 현장 목록 | `#/sites` |
-| 현장 상세 | `#/sites/:id` |
-| Studio 현장 목록 | `#/studio` |
-| Studio 현장 추가 | `#/studio/new` |
-| Studio 현장 수정 | `#/studio/:id/edit` |
+| 홈 | `/` |
+| 현장 상세 | `/sites/:id` (`?type=` 선택한 평형) |
+| 방문예약 / 방문 문의 | `/sites/:id/request?kind=visit` / `?kind=consultation` |
+| Studio 현장 관리 | `/admin` |
+| 현장 추가 / 수정 | `/admin/sites/new` / `/admin/sites/:id` |
+| 예약·문의 접수함 / 상세 | `/admin/requests` / `/admin/requests/:id` |
 
-디자인 레퍼런스: `naejipshorts-mobile-mockup.png` (왼쪽부터 홈, 현장 상세, 관리자 목록, 관리자 수정)
+History API 라우팅이라 호스팅에서 모든 경로를 `index.html`로 돌려줘야 해요 (`vercel.json`에 설정됨).
 
 ## 구조
 
 ```
 src/
-  types.ts                 도메인 타입 (Site, SiteSettings)
-  router.ts                해시 라우터
-  data/repository.ts       데이터 접근 계층 (SiteRepository 인터페이스 + localStorage 구현)
-  data/seed.ts             샘플 데이터 (주소·가격·연락처·URL은 예시)
-  data/useData.ts          데이터 로딩 훅
-  components/              Header, ConsultBar, Shorts, SiteCards, SiteFilter, Feedback(Toast·Confirm), Icon
-  pages/                   Home, SiteList, SiteDetail
-  pages/studio/            StudioList, StudioEdit
-  lib/image.ts             이미지 업로드 축소 (프로토타입 전용)
-public/images/             샘플 이미지 (시안에서 잘라낸 사진 + SVG 스카이라인·평면도)
-supabase/schema.sql        Supabase 스키마 초안 (아직 적용 안 함)
+  types.ts                 도메인 타입 (Site, SiteType, CustomerRequest …)
+  config.ts                대표번호·채널 주소 (미확인 주소는 env로, 비면 버튼 비활성)
+  router.ts                History API 라우터
+  data/backend.ts          데이터 접근 인터페이스
+  data/supabaseBackend.ts  Supabase 구현 (njs_* 테이블, Storage njs-site-images)
+  data/demoBackend.ts      키 없는 개발용 데모 구현 + demoSeed.ts
+  pages/                   Home, SiteDetail, RequestForm
+  pages/admin/             AdminLayout(로그인·권한), AdminSites, AdminSiteEdit, AdminRequests (지연 로딩)
+  components/              Header, Channels, SiteCards, Shorts, Lightbox, Feedback, Icon
+  lib/                     kst(한국 시간), phone, image(업로드 전 축소), url
+supabase/
+  naejipshorts-bootstrap.sql                     원격에 이미 적용된 기준 스키마 (다시 실행 금지)
+  migrations/20261130_njs_details_notifications.sql  추가 마이그레이션 (미적용)
+  njs-legacy-import.sql                          기존 구글 시트 현장 1회 이전 (미적용)
+  functions/njs-visit-sms/                       관리자 SMS 알림 Edge Function (미배포)
+  schema.sql                                     1차 초안 (폐기, 참고용)
+scripts/test-sms-flow.ts   SMS 알림 흐름 테스트
 ```

@@ -1,121 +1,77 @@
-import { useMemo, useState } from 'react';
-import { ConsultBar } from '../components/ConsultBar';
-import { PublicHeader } from '../components/Header';
-import { Icon } from '../components/Icon';
-import { FeaturedCard, SiteRow } from '../components/SiteCards';
-import { emptyFilter, FilterSelects, filterSites, isFiltering, SearchBox, type FilterState } from '../components/SiteFilter';
-import { ShortsModal, ShortThumb } from '../components/Shorts';
-import { usePublishedSites } from '../data/useData';
-import { listHref } from '../router';
-import type { ShortVideo } from '../types';
+import { useState } from 'react';
+import { ChannelStrip, HomeContactBar } from '../components/Channels';
+import { TopBar } from '../components/Header';
+import { SiteCard } from '../components/SiteCards';
+import { config } from '../config';
+import { backend } from '../data';
+import { useAsync } from '../data/useData';
+import { HOME_REGION_TABS, type HomeRegionTab, type Site } from '../types';
+
+const MAIN_REGIONS = ['인천', '서울', '경기'];
+
+export function regionTabOf(site: Site): HomeRegionTab {
+  return MAIN_REGIONS.includes(site.region) ? (site.region as HomeRegionTab) : '그외';
+}
 
 export function Home() {
-  const { data: sites = [], loading } = usePublishedSites();
-  const [filter, setFilter] = useState<FilterState>(emptyFilter);
-  const [playing, setPlaying] = useState<ShortVideo | null>(null);
-
-  const featured = sites.filter((s) => s.featured);
-  const latest = useMemo(() => sites.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.sortOrder - b.sortOrder), [sites]);
-  const shorts = useMemo(() => sites.flatMap((s) => s.shorts.map((sh) => ({ ...sh, thumbnail: sh.thumbnail || s.heroImage, siteId: s.id }))), [sites]);
-  const results = filterSites(sites, filter);
-  const filtering = isFiltering(filter);
+  const { data: sites = [], loading, error, reload } = useAsync(() => backend.listPublicSites(), []);
+  const [tab, setTab] = useState<HomeRegionTab>('전국');
+  const list = tab === '전국' ? sites : sites.filter((s) => regionTabOf(s) === tab);
 
   return (
-    <div className="page has-consult-bar">
-      <PublicHeader />
+    <div className="page has-bottom-bar">
+      <TopBar />
       <section className="hero">
         <img src="/images/site-gimpo.jpg" alt="" className="hero-bg" />
         <div className="hero-inner">
-          <h1>분양 현장을 한눈에</h1>
-          <p>
-            검증된 분양 정보를
-            <br />
-            내집쇼츠에서 만나보세요.
-          </p>
-          <SearchBox value={filter.query} onChange={(query) => setFilter({ ...filter, query })} />
+          <img src="/images/naejipshorts-hero-logo-480.png" alt="내집쇼츠" className="hero-brand" width={480} height={170} />
+          <h1>
+            분양 현장을 <span>한눈에</span>
+          </h1>
         </div>
       </section>
-      <div className="hero-filters">
-        <FilterSelects sites={sites} value={filter} onChange={setFilter} />
-      </div>
+      <ChannelStrip />
 
-      {loading ? (
-        <p className="empty">불러오는 중…</p>
-      ) : filtering ? (
-        <section className="section">
+      {/* Mobile: region tabs first, then the heading (column-reverse). PC: heading and tabs on one row. */}
+      <section className="section home-list">
+        <div className="list-head">
           <div className="section-head">
-            <h2>검색 결과 {results.length}건</h2>
-            <button className="link-btn" onClick={() => setFilter(emptyFilter)}>
-              초기화
+            <h2>{tab === '전국' ? '추천 분양 현장' : `${tab} 분양 현장`}</h2>
+            {!loading && !error && <span className="muted small">{list.length}곳</span>}
+          </div>
+          <div className="region-tabs" role="tablist" aria-label="지역 선택">
+            {HOME_REGION_TABS.map((name) => (
+              <button key={name} role="tab" aria-selected={tab === name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
+        {loading ? (
+          <p className="empty">불러오는 중…</p>
+        ) : error ? (
+          <div className="empty">
+            <p>{error}</p>
+            <button className="link-btn" onClick={reload}>
+              다시 시도
             </button>
           </div>
-          {results.length ? (
-            <div className="row-list">
-              {results.map((s) => (
-                <SiteRow key={s.id} site={s} />
-              ))}
-            </div>
-          ) : (
-            <p className="empty">조건에 맞는 현장이 없습니다.</p>
-          )}
-        </section>
-      ) : (
-        <>
-          {featured.length > 0 && (
-            <section className="section">
-              <div className="section-head">
-                <h2>추천 분양 현장</h2>
-                <a href={listHref({})}>
-                  전체보기 <Icon name="chevronRight" size={14} />
-                </a>
-              </div>
-              <div className="h-scroll featured-scroll">
-                {featured.map((s) => (
-                  <FeaturedCard key={s.id} site={s} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {shorts.length > 0 && (
-            <section className="section">
-              <div className="section-head">
-                <h2>분양 쇼츠</h2>
-                <a href={listHref({})}>
-                  전체보기 <Icon name="chevronRight" size={14} />
-                </a>
-              </div>
-              <div className="h-scroll shorts-scroll">
-                {shorts.map((sh) => (
-                  <ShortThumb key={sh.id} short={sh} onOpen={() => setPlaying(sh)} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section className="section">
-            <div className="section-head">
-              <h2>최신 분양 현장</h2>
-              <a href={listHref({})}>
-                전체보기 <Icon name="chevronRight" size={14} />
-              </a>
-            </div>
-            <div className="row-list">
-              {latest.slice(0, 5).map((s) => (
-                <SiteRow key={s.id} site={s} />
-              ))}
-            </div>
-          </section>
-        </>
-      )}
+        ) : list.length ? (
+          <div className="card-list">
+            {list.map((s) => (
+              <SiteCard key={s.id} site={s} />
+            ))}
+          </div>
+        ) : (
+          <p className="empty">{tab === '전국' ? '공개된 현장이 아직 없어요.' : `${tab} 지역에 공개된 현장이 없어요.`}</p>
+        )}
+      </section>
 
       <footer className="site-footer">
-        <strong>내집쇼츠</strong>
-        <p>본 사이트의 분양 정보는 참고용이며, 정확한 내용은 분양 상담을 통해 확인하세요.</p>
-        <a href="#/studio">관리자 Studio</a>
+        <strong>{config.brandName}</strong>
+        <span>분양 상담 대표번호 {config.phone}</span>
       </footer>
-      <ConsultBar />
-      {playing && <ShortsModal short={playing} onClose={() => setPlaying(null)} />}
+      <HomeContactBar />
     </div>
   );
 }
