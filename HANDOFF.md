@@ -35,6 +35,15 @@
   - 이미 종료된 접수의 상태와 기록은 그대로 유지돼요.
   - 확인창에서 [삭제]를 눌렀을 때만 복구 가능한 삭제를 해요. 성공하면 목록과 새 요청 건수를 갱신하고, 실패하면 상세에 남아 오류를 보여줘요.
 
+### 배포와 운영 확인
+- 커밋 **`cdebbc5`** → GitHub main
+- Vercel Production **Ready**: https://vercel.com/ziproad/photocard-home/8UXFzPGQNUuS2aJbtKKrwQ8Upfht
+  - 운영 번들 `assets/index-WGeHtY73.js` (로컬 빌드와 같음)
+- 운영 Studio(gi4859 로그인 상태)
+  - 상단에 [메인 홈][관리자 메뉴]가 보여요.
+  - '메인 홈'을 실제로 클릭하면 `/`(제목 '분양 현장')로 가요. 다시 `/admin`을 열면 **로그인 상태 그대로 '현장 관리'**가 보여요.
+  - 운영에서는 로그아웃과 삭제를 누르지 않았어요.
+
 ### 변경 파일
 - `src/pages/admin/AdminLayout.tsx`: `HomeLink`, 상단 '메인 홈'과 관리자 메뉴
 - `src/pages/admin/AdminRequests.tsx`: 2×2 버튼, '종료' 제거
