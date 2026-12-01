@@ -253,15 +253,24 @@ export function createSupabaseBackend(url: string, key: string): Backend {
     },
 
     async adminUpdateRequestStatus(id, status) {
-      const { error } = await sb.from('njs_requests').update({ status }).eq('id', id);
+      const { data, error } = await sb.from('njs_requests').update({ status }).eq('id', id).select('id');
       fail(error, '상태 변경');
+      if (!data?.length) throw new BackendError('상태를 바꾸지 못했어요. 관리자 권한을 확인해 주세요.');
     },
 
     async adminDeleteRequest(id) {
       // deleted_by is filled by a trigger (auth.uid()). RLS: only njs_is_admin() may update.
-      const { error } = await sb.from('njs_requests').update({ deleted_at: new Date().toISOString() }).eq('id', id);
+      // .select() makes PostgREST return the changed rows. Without it, an update that RLS filtered out
+      // (not an admin, or already deleted) still answers 204 and would look like a success.
+      const { data, error } = await sb
+        .from('njs_requests')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id)
+        .is('deleted_at', null)
+        .select('id');
       if (error && /deleted_at/.test(error.message)) throw new BackendError('삭제 기능에 필요한 DB 변경(20261202 마이그레이션)이 아직 적용되지 않았어요.', { cause: error });
       fail(error, '접수 삭제');
+      if (!data?.length) throw new BackendError('접수를 삭제하지 못했어요. 관리자 권한이 없거나 이미 삭제된 접수예요.');
     },
 
     async adminSavePushSubscription(sub) {

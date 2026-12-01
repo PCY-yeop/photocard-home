@@ -99,7 +99,7 @@ export function AdminRequests() {
 }
 
 export function AdminRequest({ id }: { id: string }) {
-  const { data: req, error, loading, reload } = useAsync(() => backend.adminGetRequest(id), [id]);
+  const { data: req, error, loading } = useAsync(() => backend.adminGetRequest(id), [id]);
   const byId = useSitesById();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -124,21 +124,6 @@ export function AdminRequest({ id }: { id: string }) {
         fallbackRef.current?.focus();
         fallbackRef.current?.select();
       });
-    }
-  }
-
-  async function close() {
-    if (!req || busy || req.status === 'closed') return;
-    setBusy(true);
-    setActionError('');
-    try {
-      await backend.adminUpdateRequestStatus(req.id, 'closed');
-      toast("'종료'로 바꿨어요. 접수 기록은 목록에 남아요");
-      reload();
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : '상태를 바꾸지 못했어요.');
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -216,7 +201,7 @@ export function AdminRequest({ id }: { id: string }) {
             </div>
           </dl>
 
-          {/* 2 · 2 · 1 layout. Call / text / copy never change the status; only 종료 does. */}
+          {/* 2 × 2 layout. Call / text / copy never change the status or the record. */}
           <div className="request-actions">
             <a className="btn btn-action" href={telHref(req.customerPhone)}>
               <Icon name="phone" size={18} /> 전화하기
@@ -227,10 +212,7 @@ export function AdminRequest({ id }: { id: string }) {
             <button className="btn btn-action" onClick={copy}>
               <Icon name="copy" size={18} /> 복사하기
             </button>
-            <button className="btn btn-action" onClick={close} disabled={busy || req.status === 'closed'}>
-              <Icon name="check" size={18} /> {req.status === 'closed' ? '종료됨' : '종료'}
-            </button>
-            <button className="btn btn-delete" onClick={() => setConfirmDelete(true)} disabled={busy || !req.canSoftDelete}>
+            <button className="btn btn-action btn-action-danger" onClick={() => setConfirmDelete(true)} disabled={busy || !req.canSoftDelete}>
               <Icon name="trash" size={18} /> 접수 삭제
             </button>
           </div>

@@ -24,6 +24,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
   if (!auth.session.isAdmin) {
     return (
       <div className="page admin">
+        <HomeLink />
         <div className="login-box">
           <h1>접근 권한이 없어요</h1>
           <p className="muted">{auth.session.email} 계정에는 내집쇼츠 관리자 권한이 없어요. 운영자에게 권한을 요청해 주세요.</p>
@@ -35,6 +36,17 @@ export function AdminGate({ children }: { children: ReactNode }) {
     );
   }
   return <>{children}</>;
+}
+
+/** Top-left '← 메인 홈' on the login screens: a plain link to '/' (does not depend on browser history). */
+function HomeLink() {
+  return (
+    <div className="login-top">
+      <a href="/" className="back-home">
+        <Icon name="chevronLeft" size={18} /> 메인 홈
+      </a>
+    </div>
+  );
 }
 
 function Login() {
@@ -65,6 +77,7 @@ function Login() {
 
   return (
     <div className="page admin">
+      <HomeLink />
       <form className="login-box" onSubmit={submit} noValidate>
         <p className="brand-text">
           내집쇼츠 <em>Studio</em>
@@ -101,7 +114,14 @@ export function AdminHeader({ active }: { active: 'sites' | 'requests' }) {
   const { data: requests, reload } = useAsync(() => backend.adminListRequests(), [active]);
   useAutoRefresh(reload); // new customer requests show up in the badge without reloading the page
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const newCount = requests?.filter((r) => r.status === 'new').length ?? 0;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = () => setMenuOpen(false);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, [menuOpen]);
   useEffect(() => {
     // Visible in the browser tab title even when the Studio tab is in the background.
     document.title = newCount ? `(${newCount}) 내집쇼츠 Studio` : '내집쇼츠 Studio';
@@ -113,12 +133,34 @@ export function AdminHeader({ active }: { active: 'sites' | 'requests' }) {
           내집쇼츠 <em>Studio</em>
         </a>
         <div className="admin-header-actions">
-          <button className="icon-btn" aria-label="앱 설치 · 알림" title="앱 설치 · 알림" onClick={() => setSettingsOpen(true)}>
-            <Icon name="bell" size={22} />
-          </button>
-          <button className="icon-btn" aria-label="로그아웃" title="로그아웃" onClick={signOutToHome}>
-            <Icon name="logout" size={22} />
-          </button>
+          {/* Goes to the customer home but keeps the admin session and this device's alert setting. */}
+          <a href="/" className="btn btn-sm home-btn">
+            <Icon name="home" size={16} /> 메인 홈
+          </a>
+          <div className="menu-wrap">
+            <button
+              className="icon-btn"
+              aria-label="관리자 메뉴"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenuOpen((v) => !v);
+              }}
+            >
+              <Icon name="more" size={22} />
+            </button>
+            {menuOpen && (
+              <div className="menu" role="menu">
+                <button role="menuitem" onClick={() => setSettingsOpen(true)}>
+                  <Icon name="bell" size={16} /> 앱 설치 · 알림
+                </button>
+                <button role="menuitem" className="danger" onClick={signOutToHome}>
+                  <Icon name="logout" size={16} /> 로그아웃
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       {settingsOpen && <AppSettings onClose={() => setSettingsOpen(false)} />}
