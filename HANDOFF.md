@@ -4,6 +4,54 @@
 
 ---
 
+## 2026-12-01 · 20261202 마이그레이션 적용 준비 (Claude Code)
+
+운영 DB에는 아직 적용하지 않았어요. 적용은 사용자가 관리자앱 프로젝트 SQL Editor에서 실행해요. Claude Code에는 운영 DB에 SQL을 실행할 권한이 없어요.
+
+### 준비한 파일
+| 순서 | 파일 | 내용 | DB 변경 |
+| --- | --- | --- | --- |
+| 1 | `supabase/njs-20261202-preflight.sql` | 적용 전 점검 16항목 (이미 적용됐는지, 선행 조건 20261130이 있는지). 결과 표 `ok`가 모두 true여야 해요 | 없음 (`begin read only`) |
+| 2 | `supabase/migrations/20261202_njs_soft_delete_push.sql` | 접수 삭제(복구 가능) + 알림 꺼내기 조건 + 푸시 구독 테이블 | **있음** (한 트랜잭션) |
+| 3 | `supabase/njs-20261202-verify.sql` | 적용 후 확인 13항목 | 없음 (`begin read only`) |
+| 비상 | `supabase/njs-20261202-rollback.sql` | 되돌리기. 삭제 표시와 푸시 구독이 사라지고 접수는 남아요 | 있음 (문제 있을 때만) |
+
+- `scripts/dryrun-20261202.mjs` (`npm run dryrun:20261202`)
+  - 운영과 같은 조건(bootstrap + 20261130, 20261201 없음)의 로컬 Postgres에서 다음 순서를 그대로 실행해요: 점검 → 적용 → 확인 → 두 번 실행 → 되돌리기 → 다시 적용.
+  - 결과
+    - 적용 전 점검 16/16 ok
+    - 적용 후 확인 13/13 ok
+    - 두 번 실행하면 'column "deleted_at" … already exists'로 전체 취소(데이터 변화 없음)
+    - 적용 후 다시 점검하면 8개 항목이 '이미 적용됨'으로 표시됨
+    - 되돌린 뒤 점검 16/16 ok
+    - 다시 적용 후 확인 13/13 ok → **ALL GOOD**
+- `scripts/check-remote-20261202.mjs` (`npm run check:remote`)
+  - 운영 API를 방문자 키로 **GET만** 해서 확인해요.
+  - 2026-12-01 적용 전 결과
+    - 공개 뷰 2개 200
+    - `njs_sites`·`njs_requests`·`njs_notifications` 401
+    - `deleted_at` 400 (열 없음)
+    - `njs_push_subscriptions` 404 (테이블 없음)
+    - → '미적용'
+
+### 적용 절차 (사용자)
+1. Supabase 대시보드 → 관리자앱 프로젝트 → SQL Editor
+2. `njs-20261202-preflight.sql` 전체를 붙여넣고 실행 → 첫 결과 표의 `ok`가 **모두 true**인지 확인
+   - 마지막 '참고: 20261201 미적용' 행도 true가 정상이에요.
+   - false가 있으면 멈추고 그 행을 알려 주세요.
+3. `migrations/20261202_njs_soft_delete_push.sql` 전체를 붙여넣고 **한 번만** 실행 → 'Success. No rows returned'
+4. `njs-20261202-verify.sql` 실행 → `ok`가 **모두 true**인지 확인
+5. Claude Code에 "적용했어"라고 알려 주면 이어서 확인해요.
+   - `npm run check:remote`: 푸시 구독 401, `deleted_at` 401, '적용됨'
+   - 운영 Studio 접수 상세에서 '접수 삭제' 버튼이 켜지는지(재배포 불필요)
+   - 실제 삭제는 사용자 확인 후 테스트 접수 1건으로만
+
+### 적용 후에도 남는 것
+- 웹 푸시는 이 마이그레이션만으로는 켜지지 않아요. 아래 '웹 푸시를 켜려면' 2~6단계(VAPID 키, Edge Function, Webhook, `VITE_NJS_VAPID_PUBLIC_KEY`)가 더 필요해요.
+- 적용 뒤 새 방문예약 알림은 대기열에 쌓이지만, 푸시 함수가 없으니 보내지지 않아요. 하루가 지나면 꺼내기 대상에서 빠져서, 나중에 푸시를 켜도 예전 알림이 한꺼번에 오지 않아요.
+
+---
+
 ## 2026-11-30 · 지시 1~12 반영: 로그아웃·PWA/푸시·접수함 정리·접수 상세·삭제·홈 문구·블로그/문자·영상 (Claude Code)
 
 운영 DB 마이그레이션 적용, 실제 접수 삭제, 실문자·실푸시 발송은 하지 않았어요.

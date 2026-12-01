@@ -11,7 +11,9 @@
     "test:sms": "node --experimental-strip-types --no-warnings scripts/test-sms-flow.ts",
     "test:db": "node scripts/test-db-policies.mjs",
     "test:push": "node --experimental-strip-types --no-warnings scripts/test-push-flow.ts",
-    "test:db:prod": "node scripts/test-db-policies.mjs --prod"
+    "test:db:prod": "node scripts/test-db-policies.mjs --prod",
+    "dryrun:20261202": "node scripts/dryrun-20261202.mjs",
+    "check:remote": "node scripts/check-remote-20261202.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
