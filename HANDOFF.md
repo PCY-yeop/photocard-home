@@ -15,7 +15,7 @@
   - 저장 시 `site_plan_image`는 첫 번째 이미지와 같게 유지해요(구버전 화면·대체 경로용).
 - 파일: `src/types.ts`(`SitePlanImage`, `sitePlansOf`), `src/data/backend.ts`, `supabaseBackend.ts`, `demoBackend.ts`, `demoSeed.ts`, `src/pages/admin/AdminSiteEdit.tsx`(`SitePlansEditor`), `src/pages/SiteDetail.tsx`, `src/styles.css`, `scripts/test-site-plans.ts`, `package.json`(`test:siteplans`)
 
-### DB 변경 — `supabase/migrations/20261206_njs_site_plans.sql` (운영 **미적용**)
+### DB 변경 — `supabase/migrations/20261206_njs_site_plans.sql` (운영 **적용 완료**, 다시 실행하지 마세요)
 - 범위
   1. `njs_sites.site_plans jsonb not null default '[]'` + 배열만 허용하는 체크 제약
   2. 기존 `site_plan_image`가 있는 현장은 `[{id:'legacy-site-plan', image, title:''}]`로 채움
@@ -34,7 +34,21 @@
   - 2번만 이미지 변경 + 1번만 삭제 → 저장: 2번 이미지만 바뀌고 3번은 그대로(해시 비교), 대표 열은 새 첫 이미지.
   - 고객 상세(모바일 375px): 2장 순서대로, 제목은 '조경 배치도'에만. 눌러서 확대 → 뒤로가기로 확대만 닫힘. PC(1280px)도 정상.
   - 배치도 없는 현장은 '단지배치도' 섹션이 없음.
-- 운영 DB 쓰기, 운영 배포는 하지 않았어요.
+
+### 운영 반영 (DB 먼저 → 코드 배포)
+- 적용 전 확인(읽기 전용): `site_plans` 없음, 공개 뷰 20개 열·SELECT만·security_barrier, 현장 1개('아르크스 김포하늘채', 단일 배치도 있음).
+- CLI로 20261206 적용(파일 SHA-1 `69af89a…`). 확인 결과
+  - `site_plans` jsonb, NOT NULL, 기본값 `'[]'`, 배열 체크 제약 있음
+  - 기존 현장: `[{id:'legacy-site-plan', image:<기존 이미지>, title:''}]`, `site_plan_image`와 첫 이미지 일치
+  - 공개 뷰: 기존 20개 열 그대로 + 맨 뒤 `site_plans`. anon·authenticated는 SELECT만, 쓰기 권한 없음
+  - 분양가·혜택 값 해시가 적용 전후 같음. 비로그인 REST에서 `site_plans` 1장 확인
+  - 이관 UPDATE 때문에 기존 현장의 `updated_at`은 적용 시각으로 바뀌었어요.
+- 커밋 `3bffa5b`(현장 카드 + 단지배치도만, 방문 문의 푸시 변경은 제외) → main. 운영 번들 `index-D_y33c8m.js`가 로컬 빌드와 같음.
+- 운영 화면: 홈 전국·경기 탭 카드 '아르크스 김포하늘채 / 김포시 양촌읍 양곡리 / 아파트'. 상세 단지배치도 기존 1장(제목 없음), 분양가·혜택 섹션 그대로.
+- 운영 여러 장 저장 테스트(비공개 테스트 현장 `a034d9dc-…`, 이름은 '김포'로 저장됨, 운영 현장 자료는 안 건드림)
+  - 생성한 테스트 이미지 3장 + 제목(1번 '전체 배치도', 3번 '조경 배치도') 저장 → DB에 순서·제목 그대로, 대표 열 = 첫 이미지, 공개 뷰에는 안 나옴
+  - 다시 열어 2번만 교체 + 1번 삭제 → 저장 → 다시 열기·DB 모두 [교체된 2번(제목 없음), 3번 '조경 배치도'(파일 그대로)]
+  - 사용자 확인 후 테스트 현장을 Studio에서 삭제했어요('현장을 삭제했어요'). DB에는 '아르크스 김포하늘채' 1개만 남았고 배치도·분양가·혜택은 그대로예요. 스토리지의 테스트 이미지 4개(`sites/a034d9dc-…/`)는 앱이 지우지 않아 남아 있어요.
 
 
 ## 2026-12-01 · 접수함 '신규' 확인 표시 배포 (Codex 작업 → Claude Code 커밋·배포)
