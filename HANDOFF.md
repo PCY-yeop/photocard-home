@@ -4,6 +4,41 @@
 
 ---
 
+## 2026-12-01 · 접수함 '신규' 확인 표시 배포 (Codex 작업 → Claude Code 커밋·배포)
+
+### 시작 상태
+- Codex가 로컬 수정을 끝냈지만 `.git/index.lock` 권한 오류로 커밋·푸시가 안 됐어요. 확인했을 때 lock 파일은 남아 있지 않았고, 변경 8개 파일이 미커밋 상태였어요.
+- 운영 DB 확인 (읽기 전용, 마이그레이션 재실행 안 함)
+  - `njs_requests.viewed_at`이 `timestamp with time zone`으로 있어요.
+  - `authenticated`는 UPDATE 가능, `anon`은 불가해요.
+  - 확인 기록이 있는 행은 0건이에요.
+
+### 변경 내용 (Codex)
+- `supabase/migrations/20261204_njs_request_viewed.sql` (운영 적용 완료): `viewed_at` 열과 `grant update (viewed_at) … to authenticated`. 기존 관리자 수정 정책(RLS)이 관리자만 허용해요.
+- 상세를 열 때(`AdminRequest`) 상태 `new`, 삭제 안 됨, 아직 안 본 접수만 `viewed_at`을 기록해요(`adminMarkRequestViewed`). 상태와 접수 기록은 바뀌지 않아요. 열이 없는 환경에서는 기록하지 않아요.
+- '신규' 판단은 `isNewRequest` = 상태 `new`이면서 `viewed_at` 없음이에요. 접수함의 빨간 '신규' 배지, 강조 줄, '새 요청 N건', 상단 탭 숫자, 브라우저 제목 숫자가 모두 이 기준이에요.
+- 상태 라벨 `new`: '미처리' → '신규'. 확인한 뒤에는 배지가 숨겨져요.
+- 푸시 알림 설정은 바꾸지 않았어요. 알림 꺼내기는 상태 기준이라 확인 시각과 무관해요.
+
+### 커밋·배포
+- 커밋 **`0fcf7d4`**: 이번 변경 8개 파일만 커밋 → GitHub main
+- Vercel Production **Ready**: https://vercel.com/ziproad/photocard-home/GMwLvhtaU6DHzAi38UBZvucmeK8k
+  - 운영 번들 `assets/index-V0-YBu3X.js` (로컬 빌드와 같음)
+
+### 검증
+- **로컬**: `npm run build` 통과, `npm run test:db:prod` **24** 통과('Opening a request records its first view…' 포함), `npm run test:db` 27 통과.
+- **로컬 데모** (테스트 데이터 2건)
+  - 열기 전: 두 건 모두 빨간 '신규'(rgb 201,55,44), '새 요청 2건', 탭 숫자 2, 제목 '(2) 내집쇼츠 Studio'.
+  - 한 건의 상세를 열면 `viewedAt`이 저장되고 상태는 `new` 그대로예요. 상세 배지가 사라지고 탭 숫자가 1이 돼요.
+  - 목록으로 돌아오면 연 접수는 '신규' 없음, 안 연 접수는 '신규' 유지, '새 요청 1건', 제목 '(1)'.
+  - 다시 열어도 처음 확인 시각은 그대로예요.
+- **운영** (실제 접수 상세는 열지 않음)
+  - `/admin/requests`가 새 번들로 열리고, 목록 조회 200이에요.
+  - 현재 '새 요청 0건 · 전체 0건'이고 오류 없음.
+  - 표시 접수가 0건이라 운영에서 '신규 → 열기 → 갱신' 흐름은 아직 확인하지 않았어요. 사용자 확인 후 테스트 접수 1건으로 할 수 있어요. 방문 문의로 넣으면 푸시가 가지 않아요.
+
+---
+
 ## 2026-12-01 · Studio 휴대폰 웹 푸시 운영 설정 (Claude Code)
 
 비밀값(VAPID 개인키, Webhook 비밀값, service-role 키)은 채팅·Git·이 문서·Vercel에 넣지 않았어요. 값은 git에서 제외되는 `C:\ai\.env.push.local`(운영자 PC)과 Supabase(Edge Function Secrets, Vault)에만 있어요.
