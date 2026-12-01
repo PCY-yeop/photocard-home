@@ -10,17 +10,8 @@ export function SiteImage({ src, alt = '' }: { src: string; alt?: string }) {
   return src ? <img src={src} alt={alt} loading="lazy" /> : <div className="img-placeholder" aria-hidden="true" />;
 }
 
-/** First line of the public price, or '' when there is none or it is not public. */
-export function priceSummary(site: Site) {
-  if (!site.pricePublic) return '';
-  const first = site.price.split('\n').map((l) => l.trim()).find(Boolean);
-  if (first) return first;
-  return site.types.map((t) => t.price.trim()).find(Boolean) ?? '';
-}
-
 /** Horizontal list card used on home (추천 and 지역별). Always opens the in-app detail page. */
 export function SiteCard({ site }: { site: Site }) {
-  const price = priceSummary(site);
   const place = site.address ? shortAddress(site.address) : site.region;
   return (
     <a className="site-card" href={`/sites/${site.id}`}>
@@ -31,15 +22,7 @@ export function SiteCard({ site }: { site: Site }) {
       <div className="site-card-body">
         <strong>{site.name}</strong>
         <span className="site-card-place">{place}</span>
-        <span className="site-card-meta">
-          {site.saleType}
-          {price && (
-            <>
-              <i aria-hidden="true"> · </i>
-              {price}
-            </>
-          )}
-        </span>
+        <span className="site-card-meta">{site.saleType}</span>
       </div>
       <Icon name="chevronRight" size={18} className="site-card-arrow" />
     </a>

@@ -28,7 +28,7 @@ export interface Backend {
   adminListSites(): Promise<Site[]>;
   adminGetSite(id: string): Promise<Site | null>;
   /** Upserts the site and its types. Types in `removedTypeIds` are deleted, or deactivated when they have requests. */
-  adminSaveSite(site: Site, removedTypeIds: string[]): Promise<{ deactivatedTypes: string[] }>;
+  adminSaveSite(site: Site, removedTypeIds: string[]): Promise<{ deactivatedTypes: string[]; sitePlansSaved?: boolean }>; // sitePlansSaved=false: only the first 단지배치도 image was stored (20261206 not applied)
   adminSetPublished(id: string, published: boolean): Promise<void>;
   /** Deletes a site with no request history. Returns 'hasHistory' (and changes nothing) otherwise. */
   adminDeleteSite(id: string): Promise<'deleted' | 'hasHistory'>;

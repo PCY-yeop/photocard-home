@@ -25,6 +25,28 @@ export interface ShortVideo {
   thumbnail?: string;
 }
 
+/** One 단지배치도 image linked directly to a site. `title` is optional (e.g. '전체 배치도', '동별 배치도'). */
+export interface SitePlanImage {
+  id: string;
+  image: string;
+  title: string;
+}
+
+/**
+ * Normalizes a site's 단지배치도 list: uses `sitePlans` when present, otherwise reads the legacy single
+ * `sitePlanImage` as the first image, so sites registered before multi-image support need no re-upload.
+ */
+export function sitePlansOf(site: { sitePlans?: unknown; sitePlanImage?: string }): SitePlanImage[] {
+  const list = Array.isArray(site.sitePlans) ? site.sitePlans : [];
+  const plans = list
+    .filter((p): p is Partial<SitePlanImage> => Boolean(p) && typeof p === 'object')
+    .map((p, i) => ({ id: String(p.id || `plan-${i}`), image: String(p.image ?? '').trim(), title: String(p.title ?? '').trim() }))
+    .filter((p) => p.image);
+  if (plans.length) return plans;
+  const legacy = (site.sitePlanImage ?? '').trim();
+  return legacy ? [{ id: 'legacy-site-plan', image: legacy, title: '' }] : [];
+}
+
 /** 평형 타입 (njs_site_types). Registered once per site; reused by 평면도, 타입별 분양가 and the request form. */
 export interface SiteType {
   id: string;
@@ -51,7 +73,10 @@ export interface Site {
   overview: OverviewItem[];
   location: string; // 입지환경, newline-separated
   locationImages: string[];
-  sitePlanImage: string; // 단지배치도
+  /** Legacy single 단지배치도 image (njs_sites.site_plan_image). Kept in sync with the first of `sitePlans`. */
+  sitePlanImage: string;
+  /** 단지배치도 images in registration order (njs_sites.site_plans, migration 20261206). */
+  sitePlans: SitePlanImage[];
   price: string; // 공통 분양가 안내 (free text)
   pricePublic: boolean;
   benefits: string; // newline-separated

@@ -7,7 +7,7 @@ import { newUuid } from '../../data/backend';
 import { imageLabel, prepareImage } from '../../lib/image';
 import { externalHttpUrl } from '../../lib/url';
 import { navigate } from '../../router';
-import { REGIONS, SALE_STATUSES, SALE_TYPES, type Site, type SiteType } from '../../types';
+import { REGIONS, SALE_STATUSES, SALE_TYPES, type Site, type SitePlanImage, type SiteType } from '../../types';
 import { AdminHeader } from './AdminLayout';
 
 type Errors = Partial<Record<'name' | 'region' | 'heroImage' | 'types' | 'shorts' | 'blogUrl', string>>;
@@ -29,6 +29,7 @@ function emptySite(): Site {
     location: '',
     locationImages: [],
     sitePlanImage: '',
+    sitePlans: [],
     price: '',
     pricePublic: true,
     benefits: '',
@@ -88,6 +89,53 @@ function ImagePicker({ siteId, value, label, onChange, invalid, compact }: { sit
       )}
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => pick(e.target.files?.[0])} />
     </div>
+  );
+}
+
+/** 단지배치도 list: each image has its own preview / 교체 / 삭제 and optional title; '+ 이미지 추가' appends. */
+function SitePlansEditor({ siteId, plans, onChange }: { siteId: string; plans: SitePlanImage[]; onChange: (update: (prev: SitePlanImage[]) => SitePlanImage[]) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  // Updates apply to the latest list (uploads finish later), so one image's change never touches the others.
+  const update = (id: string, patch: Partial<SitePlanImage>) => onChange((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  const remove = (id: string) => onChange((prev) => prev.filter((p) => p.id !== id));
+  async function add(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const image = await backend.uploadImage(siteId, await prepareImage(file));
+      onChange((prev) => [...prev, { id: newUuid(), image, title: '' }]);
+    } catch (err) {
+      toast((err as Error).message);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = '';
+    }
+  }
+  return (
+    <>
+      {plans.map((p, i) => (
+        <div className="type-edit site-plan-edit" key={p.id}>
+          <div className="type-edit-head">
+            <input
+              value={p.title}
+              placeholder="제목 (선택) 예: 전체 배치도, 동별 배치도, 조경 배치도"
+              aria-label={`단지배치도 ${i + 1} 제목`}
+              maxLength={40}
+              onChange={(e) => update(p.id, { title: e.target.value })}
+            />
+            <button type="button" className="icon-btn" aria-label={`단지배치도 ${i + 1} 삭제`} onClick={() => remove(p.id)}>
+              <Icon name="trash" size={16} />
+            </button>
+          </div>
+          <ImagePicker siteId={siteId} value={p.image} label={p.title || `단지배치도 ${i + 1}`} compact onChange={(v) => (v ? update(p.id, { image: v }) : remove(p.id))} />
+        </div>
+      ))}
+      <button type="button" className="add-btn" onClick={() => input.current?.click()} disabled={busy}>
+        <Icon name="plus" size={16} /> {busy ? '올리는 중…' : '이미지 추가'}
+      </button>
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => add(e.target.files?.[0])} />
+    </>
   );
 }
 
@@ -184,11 +232,20 @@ export function AdminSiteEdit({ id, embedded = false, onSaved }: { id?: string; 
       overview: s.overview.map((o) => ({ label: o.label.trim(), value: o.value.trim() })).filter((o) => o.label && o.value),
       shorts: s.shorts.filter((sh) => sh.url.trim()).map((sh) => ({ ...sh, url: sh.url.trim(), title: sh.title.trim() || `${s.name.trim()} 영상` })),
       types: s.types.map((t, i) => ({ ...t, label: t.label.trim(), area: t.area.trim(), description: t.description.trim(), price: t.price.trim(), sortOrder: i + 1 })),
+      // 단지배치도: keep registration order; the legacy single-image column mirrors the first image.
+      sitePlans: s.sitePlans.filter((p) => p.image).map((p) => ({ ...p, title: p.title.trim() })),
+      sitePlanImage: s.sitePlans.find((p) => p.image)?.image ?? '',
     };
     const removed = savedTypeIds.filter((tid) => !clean.types.some((t) => t.id === tid));
     try {
-      const { deactivatedTypes } = await backend.adminSaveSite(clean, removed);
-      toast(deactivatedTypes.length ? `저장했어요. 접수 이력이 있는 타입 ${deactivatedTypes.length}개는 삭제 대신 비활성으로 바꿨어요.` : '저장했어요');
+      const { deactivatedTypes, sitePlansSaved } = await backend.adminSaveSite(clean, removed);
+      toast(
+        sitePlansSaved === false && clean.sitePlans.length > 1
+          ? '저장했어요. 단지배치도는 DB 변경(20261206) 적용 전이라 첫 번째 이미지만 저장됐어요.'
+          : deactivatedTypes.length
+            ? `저장했어요. 접수 이력이 있는 타입 ${deactivatedTypes.length}개는 삭제 대신 비활성으로 바꿨어요.`
+            : '저장했어요',
+      );
       if (onSaved) onSaved(clean.id);
       else navigate('/admin');
     } catch (err) {
@@ -279,8 +336,8 @@ export function AdminSiteEdit({ id, embedded = false, onSaved }: { id?: string; 
           </div>
         </Card>
 
-        <Card title="단지배치도" hint="고객이 눌러서 크게 볼 수 있어요.">
-          <ImagePicker siteId={s.id} value={s.sitePlanImage} label="단지배치도" onChange={(v) => set('sitePlanImage', v)} />
+        <Card title="단지배치도" hint="여러 장을 올릴 수 있어요. 고객 화면에는 등록한 순서대로 보이고, 눌러서 크게 볼 수 있어요. 제목은 입력한 이미지에만 표시돼요.">
+          <SitePlansEditor siteId={s.id} plans={s.sitePlans} onChange={(fn) => setSite((prev) => (prev ? { ...prev, sitePlans: fn(prev.sitePlans) } : prev))} />
         </Card>
 
         <Card title="평형 타입" hint="여기서 한 번만 등록하면 평면도, 타입별 분양가, 방문예약 폼에 함께 쓰여요. 비활성 타입은 고객 화면과 폼에서 빠져요.">

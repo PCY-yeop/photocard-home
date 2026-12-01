@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { CustomerRequest, RequestNotification, Site, SiteType } from '../types';
+import { sitePlansOf, type CustomerRequest, type RequestNotification, type Site, type SiteType } from '../types';
 import { BackendError, type Backend } from './backend';
 
 const BUCKET = 'njs-site-images';
@@ -37,6 +37,8 @@ function siteFromRow(r: Row): Site {
     location: r.location ?? '',
     locationImages: Array.isArray(r.location_images) ? r.location_images : [],
     sitePlanImage: r.site_plan_image ?? '',
+    // Multi-image list (20261206); before that migration the single legacy image becomes the first item.
+    sitePlans: sitePlansOf({ sitePlans: r.site_plans, sitePlanImage: r.site_plan_image }),
     price: r.price ?? '',
     pricePublic: r.price_public ?? true,
     benefits: r.benefits ?? '',
@@ -62,7 +64,8 @@ function siteToRow(s: Site): Row {
     overview: s.overview,
     location: s.location,
     location_images: s.locationImages,
-    site_plan_image: s.sitePlanImage,
+    site_plan_image: s.sitePlans[0]?.image ?? '', // legacy column mirrors the first image
+    site_plans: s.sitePlans.map(({ id, image, title }) => ({ id, image, title })),
     price: s.price,
     price_public: s.pricePublic,
     benefits: s.benefits,
@@ -200,7 +203,15 @@ export function createSupabaseBackend(url: string, key: string): Backend {
     },
 
     async adminSaveSite(site, removedTypeIds) {
-      const { error } = await sb.from('njs_sites').upsert(siteToRow(site), { onConflict: 'id' });
+      let sitePlansSaved = true;
+      let { error } = await sb.from('njs_sites').upsert(siteToRow(site), { onConflict: 'id' });
+      if (error && /site_plans/.test(error.message)) {
+        // DB without the site_plans column (20261206 not applied): save the first image in the legacy column only.
+        const legacyRow = siteToRow(site);
+        delete legacyRow.site_plans;
+        ({ error } = await sb.from('njs_sites').upsert(legacyRow, { onConflict: 'id' }));
+        sitePlansSaved = false;
+      }
       fail(error, '현장 저장');
       if (site.types.length) {
         const { error: typeError } = await sb.from('njs_site_types').upsert(site.types.map(typeToRow), { onConflict: 'id' });
@@ -217,7 +228,7 @@ export function createSupabaseBackend(url: string, key: string): Backend {
           fail(e, '평형 타입 삭제');
         }
       }
-      return { deactivatedTypes };
+      return { deactivatedTypes, sitePlansSaved };
     },
 
     async adminSetPublished(id, published) {

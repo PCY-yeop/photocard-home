@@ -23,7 +23,7 @@ function sectionsFor(site: Site): { key: SectionKey; title: string; icon: IconNa
   const all: { key: SectionKey; title: string; icon: IconName; show: boolean }[] = [
     { key: 'overview', title: '사업개요', icon: 'building', show: overview.length > 0 },
     { key: 'location', title: '입지환경', icon: 'pin', show: lines(site.location).length > 0 || site.locationImages.length > 0 },
-    { key: 'siteplan', title: '단지배치도', icon: 'map', show: Boolean(site.sitePlanImage) },
+    { key: 'siteplan', title: '단지배치도', icon: 'map', show: site.sitePlans.length > 0 },
     { key: 'plans', title: '평면도', icon: 'plan', show: site.types.some((t) => t.planImage || t.area || t.description) },
     { key: 'price', title: '분양가·혜택', icon: 'coins', show: Boolean(hasPrice) || lines(site.benefits).length > 0 },
   ];
@@ -198,7 +198,16 @@ export function SiteDetail({ id, initialTypeId }: { id: string; initialTypeId: s
                 ))}
               </>
             )}
-            {s.key === 'siteplan' && <ZoomableImage src={site.sitePlanImage} alt={`${site.name} 단지배치도`} className="body-img" />}
+            {s.key === 'siteplan' && (
+              <div className="site-plan-list">
+                {site.sitePlans.map((plan, i) => (
+                  <figure className="site-plan-item" key={plan.id}>
+                    {plan.title && <figcaption className="site-plan-title">{plan.title}</figcaption>}
+                    <ZoomableImage src={plan.image} alt={`${site.name} ${plan.title || `단지배치도 ${i + 1}`}`} className="body-img" />
+                  </figure>
+                ))}
+              </div>
+            )}
             {s.key === 'plans' && <PlansBody site={site} typeId={typeId} onSelect={selectType} />}
             {s.key === 'price' && <PriceBody site={site} />}
           </Accordion>

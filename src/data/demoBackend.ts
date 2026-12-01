@@ -1,7 +1,7 @@
 // Demo backend for local development without Supabase keys. Data lives in this browser's localStorage.
 // It mimics the RLS rules (public reads only published sites/active types; admin methods require an admin session)
 // so the UI can be exercised end to end. Login: admin@demo.test / demo1234 (admin), user@demo.test / demo1234 (not admin).
-import type { CustomerRequest, RequestNotification, Site } from '../types';
+import { sitePlansOf, type CustomerRequest, type RequestNotification, type Site } from '../types';
 import { BackendError, newUuid, type AdminSession, type Backend } from './backend';
 import { demoSites } from './demoSeed';
 
@@ -51,7 +51,13 @@ function requireAdmin() {
 }
 
 /** Mirrors the njs_public_sites / njs_public_site_types views: active types only, prices blanked unless public. */
+/** Older demo data (and the seed) may only have the legacy single image: read it as the first 단지배치도. */
+function withSitePlans(site: Site): Site {
+  return { ...site, sitePlans: sitePlansOf(site) };
+}
+
 function publicView(site: Site): Site {
+  site = withSitePlans(site);
   const types = site.types.filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder);
   if (site.pricePublic) return { ...site, types };
   return { ...site, price: '', types: types.map((t) => ({ ...t, price: '' })) };
@@ -113,13 +119,14 @@ export const demoBackend: Backend = {
   async adminListSites() {
     requireAdmin();
     await wait();
-    return load().sites.sort(bySort);
+    return load().sites.sort(bySort).map(withSitePlans);
   },
 
   async adminGetSite(id) {
     requireAdmin();
     await wait();
-    return load().sites.find((s) => s.id === id) ?? null;
+    const site = load().sites.find((s) => s.id === id);
+    return site ? withSitePlans(site) : null;
   },
 
   async adminSaveSite(site, removedTypeIds) {

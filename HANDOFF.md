@@ -4,6 +4,39 @@
 
 ---
 
+## 2026-12-01 · 단지배치도 여러 장 + 현장 카드 표시 정리
+
+### 변경 내용
+- **현장 카드** (홈·지역별 목록 공통 `SiteCard`): 현장명 → 짧은 주소 → 분양 유형만 보여요. 유형 뒤 가격·혜택 문구는 없어요. 상세의 '분양가·혜택' 섹션은 그대로예요. (`src/components/SiteCards.tsx`, `src/styles.css`의 `.site-card-meta i` 제거)
+- **단지배치도 여러 장**: 평면도는 평형별 그대로이고, 배치도는 현장에 직접 연결돼요.
+  - 관리자 현장 추가·수정 '단지배치도' 카드: 이미지마다 미리보기·이미지 변경·삭제(휴지통)·제목(선택, 예: 전체 배치도/동별 배치도/조경 배치도), 아래 '+ 이미지 추가' 버튼(평형 '+ 타입 추가'와 같은 스타일). 업로드가 늦게 끝나도 다른 이미지 편집을 덮어쓰지 않게 최신 목록 기준으로 반영해요.
+  - 고객 상세 '단지배치도': 등록 순서대로, 제목이 있는 이미지에만 제목 표시, 누르면 기존 확대 화면. 이미지가 없으면 섹션을 숨겨요.
+  - 기존 데이터: `sitePlansOf()`가 `site_plans`가 비어 있으면 기존 단일 `site_plan_image`를 첫 번째 이미지로 읽어요. 재업로드 필요 없어요.
+  - 저장 시 `site_plan_image`는 첫 번째 이미지와 같게 유지해요(구버전 화면·대체 경로용).
+- 파일: `src/types.ts`(`SitePlanImage`, `sitePlansOf`), `src/data/backend.ts`, `supabaseBackend.ts`, `demoBackend.ts`, `demoSeed.ts`, `src/pages/admin/AdminSiteEdit.tsx`(`SitePlansEditor`), `src/pages/SiteDetail.tsx`, `src/styles.css`, `scripts/test-site-plans.ts`, `package.json`(`test:siteplans`)
+
+### DB 변경 — `supabase/migrations/20261206_njs_site_plans.sql` (운영 **미적용**)
+- 범위
+  1. `njs_sites.site_plans jsonb not null default '[]'` + 배열만 허용하는 체크 제약
+  2. 기존 `site_plan_image`가 있는 현장은 `[{id:'legacy-site-plan', image, title:''}]`로 채움
+  3. `njs_public_sites` 뷰: 기존 열 그대로, 맨 뒤에 `site_plans`만 추가. anon/authenticated는 SELECT만(재확인)
+- 안 바뀌는 것: 스토리지 버킷 `njs-site-images`·정책, 가격 가림, 접수, RLS. 이미지 파일은 기존처럼 버킷에 올라가고 주소만 저장해요.
+- 적용 순서: ① 이 코드 배포(적용 전에도 동작: 읽기는 `select('*')`라 기존 단일 이미지로 표시, 저장은 `site_plans` 열 오류 시 첫 이미지만 저장하고 "DB 변경(20261206) 적용 전이라 첫 번째 이미지만 저장됐어요" 안내) → ② 운영 SQL 편집기에서 20261206 실행(재실행해도 안전) → ③ 관리자에서 여러 장 저장·고객 화면 확인.
+- 적용 전 운영에서 여러 장을 올리면 첫 장만 남으니, 적용 후 등록하세요.
+
+### 검증 (로컬)
+- `npm run build` 통과. `npm run test:siteplans` **9** 통과(운영과 같은 순서로 20261201 제외 적용 후 20261206: 기존 1장 이관, 뷰 열 순서 유지, 여러 장 순서·제목, 1장 교체·삭제 시 나머지 유지, 배열 아닌 값 거부, 비로그인 SELECT만·비공개 현장 제외, 비관리자 수정 불가).
+- `npm run test:db:prod` 24, `npm run test:db` 27, `test:push` 6, `test:sms` 6 통과.
+- 데모 서버(Supabase 키를 비운 5174 포트, 운영 DB 미사용)에서 확인
+  - 카드: 전국·인천 탭, 모바일·PC 모두 '현장명 / 짧은 주소 / 유형'만.
+  - 김포 예시 현장(기존 단일 이미지): 상세에 1장, 제목 없이 표시.
+  - 관리자: 2장 추가 → 1번 '전체 배치도', 3번 '조경 배치도' 입력 → 저장 → 다시 열기에서 순서·제목 유지.
+  - 2번만 이미지 변경 + 1번만 삭제 → 저장: 2번 이미지만 바뀌고 3번은 그대로(해시 비교), 대표 열은 새 첫 이미지.
+  - 고객 상세(모바일 375px): 2장 순서대로, 제목은 '조경 배치도'에만. 눌러서 확대 → 뒤로가기로 확대만 닫힘. PC(1280px)도 정상.
+  - 배치도 없는 현장은 '단지배치도' 섹션이 없음.
+- 운영 DB 쓰기, 운영 배포는 하지 않았어요.
+
+
 ## 2026-12-01 · 접수함 '신규' 확인 표시 배포 (Codex 작업 → Claude Code 커밋·배포)
 
 ### 시작 상태

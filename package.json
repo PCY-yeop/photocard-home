@@ -12,6 +12,7 @@
     "test:db": "node scripts/test-db-policies.mjs",
     "test:push": "node --experimental-strip-types --no-warnings scripts/test-push-flow.ts",
     "test:db:prod": "node scripts/test-db-policies.mjs --prod",
+    "test:siteplans": "node --experimental-strip-types --no-warnings scripts/test-site-plans.ts",
     "dryrun:20261202": "node scripts/dryrun-20261202.mjs",
     "check:remote": "node scripts/check-remote-20261202.mjs"
   },
