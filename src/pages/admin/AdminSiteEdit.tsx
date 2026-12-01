@@ -92,6 +92,39 @@ function ImagePicker({ siteId, value, label, onChange, invalid, compact }: { sit
   );
 }
 
+/**
+ * '+ 이미지 추가' button. Pressing it opens one empty image slot; only an uploaded image is passed to onAdd, so an
+ * opened slot without a file never becomes a saved item.
+ */
+function AddImageSlot({ siteId, label, onAdd }: { siteId: string; label: string; onAdd: (image: string) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button type="button" className="add-btn" onClick={() => setOpen(true)}>
+        <Icon name="plus" size={16} /> 이미지 추가
+      </button>
+    );
+  }
+  return (
+    <div className="add-image-slot">
+      <ImagePicker
+        siteId={siteId}
+        value=""
+        label={label}
+        compact
+        onChange={(v) => {
+          if (!v) return;
+          onAdd(v);
+          setOpen(false);
+        }}
+      />
+      <button type="button" className="icon-btn remove" aria-label={`${label} 추가 취소`} onClick={() => setOpen(false)}>
+        <Icon name="x" size={16} />
+      </button>
+    </div>
+  );
+}
+
 /** 단지배치도 list: each image has its own preview / 교체 / 삭제 and optional title; '+ 이미지 추가' appends. */
 function SitePlansEditor({ siteId, plans, onChange }: { siteId: string; plans: SitePlanImage[]; onChange: (update: (prev: SitePlanImage[]) => SitePlanImage[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -332,7 +365,7 @@ export function AdminSiteEdit({ id, embedded = false, onSaved }: { id?: string; 
             {s.locationImages.map((src, i) => (
               <ImagePicker key={i} siteId={s.id} value={src} label={`입지 이미지 ${i + 1}`} compact onChange={(v) => set('locationImages', v ? s.locationImages.map((x, j) => (j === i ? v : x)) : s.locationImages.filter((_, j) => j !== i))} />
             ))}
-            <ImagePicker siteId={s.id} value="" label="입지 이미지" compact onChange={(v) => v && set('locationImages', [...s.locationImages, v])} />
+            <AddImageSlot siteId={s.id} label="입지 이미지" onAdd={(v) => setSite((prev) => (prev ? { ...prev, locationImages: [...prev.locationImages, v] } : prev))} />
           </div>
         </Card>
 
