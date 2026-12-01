@@ -7,7 +7,7 @@ import { useAsync } from '../../data/useData';
 import { formatKst, formatKstFull } from '../../lib/kst';
 import { useAutoRefresh } from '../../lib/useAutoRefresh';
 import { navigate } from '../../router';
-import { REQUEST_KIND_LABEL, REQUEST_SOURCE_LABEL, REQUEST_STATUS_LABEL, type CustomerRequest, type RequestStatus, type Site } from '../../types';
+import { REQUEST_KIND_LABEL, REQUEST_SOURCE_LABEL, REQUEST_STATUS_LABEL, isNewRequest, type CustomerRequest, type Site } from '../../types';
 import { AdminHeader } from './AdminLayout';
 
 function useSitesById() {
@@ -22,7 +22,9 @@ function typeLabel(sites: Map<string, Site>, req: CustomerRequest) {
   return sites.get(req.siteId)?.types.find((t) => t.id === req.typeId)?.label ?? '(삭제된 타입)';
 }
 
-function StatusBadge({ status }: { status: RequestStatus }) {
+function StatusBadge({ request }: { request: CustomerRequest }) {
+  const { status } = request;
+  if (status === 'new' && !isNewRequest(request)) return null;
   return <span className={`badge req-${status}`}>{REQUEST_STATUS_LABEL[status]}</span>;
 }
 
@@ -42,7 +44,7 @@ export function AdminRequests() {
   useAutoRefresh(reload); // new requests appear by themselves (every 20s and when the tab is reopened)
   const byId = useSitesById();
   const list = data ?? []; // newest first; soft-deleted requests are already excluded
-  const newCount = list.filter((r) => r.status === 'new').length;
+  const newCount = list.filter(isNewRequest).length;
 
   return (
     <div className="page admin">
@@ -73,10 +75,10 @@ export function AdminRequests() {
         ) : (
           <div className="inbox-list">
             {list.map((r) => (
-              <a key={r.id} href={`/admin/requests/${r.id}`} className={`inbox-row ${r.status === 'new' ? 'is-new' : ''}`}>
+              <a key={r.id} href={`/admin/requests/${r.id}`} className={`inbox-row ${isNewRequest(r) ? 'is-new' : ''}`}>
                 <div className="inbox-row-top">
                   <span className={`badge kind-${r.kind}`}>{REQUEST_KIND_LABEL[r.kind]}</span>
-                  <StatusBadge status={r.status} />
+                  <StatusBadge request={r} />
                   {r.source !== 'web' && <span className="badge badge-line">{REQUEST_SOURCE_LABEL[r.source]}</span>}
                   <time className="muted small">{formatKst(r.createdAt)}</time>
                 </div>
@@ -99,7 +101,19 @@ export function AdminRequests() {
 }
 
 export function AdminRequest({ id }: { id: string }) {
-  const { data: req, error, loading } = useAsync(() => backend.adminGetRequest(id), [id]);
+  const { data, error, loading } = useAsync(async () => {
+    const request = await backend.adminGetRequest(id);
+    if (!request || !isNewRequest(request) || (backend.mode === 'supabase' && request.viewedAt === undefined)) {
+      return { request };
+    }
+    try {
+      const viewedAt = await backend.adminMarkRequestViewed(id);
+      return { request: { ...request, viewedAt }, readError: viewedAt ? undefined : '접수 확인 상태를 저장하지 못했어요.' };
+    } catch (err) {
+      return { request, readError: err instanceof Error ? err.message : '접수 확인 상태를 저장하지 못했어요.' };
+    }
+  }, [id]);
+  const req = data?.request;
   const byId = useSitesById();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -144,7 +158,7 @@ export function AdminRequest({ id }: { id: string }) {
 
   return (
     <div className="page admin">
-      <AdminHeader active="requests" />
+      <AdminHeader active="requests" viewedAt={req?.viewedAt} />
       <div className="edit-head">
         <a className="icon-btn" href="/admin/requests" aria-label="접수함으로">
           <Icon name="chevronLeft" size={24} />
@@ -164,7 +178,7 @@ export function AdminRequest({ id }: { id: string }) {
         <div className="section request-detail">
           <div className="inbox-row-top">
             <span className={`badge kind-${req.kind}`}>{REQUEST_KIND_LABEL[req.kind]}</span>
-            <StatusBadge status={req.status} />
+            <StatusBadge request={req} />
           </div>
           <dl className="kv">
             <div>
@@ -223,6 +237,7 @@ export function AdminRequest({ id }: { id: string }) {
               <textarea ref={fallbackRef} readOnly rows={5} value={copyFallback} onFocus={(e) => e.currentTarget.select()} />
             </div>
           )}
+          {data?.readError && <p className="form-error" role="alert">{data.readError}</p>}
           {actionError && (
             <p className="form-error" role="alert">
               {actionError}

@@ -355,5 +355,18 @@ await testHook('Webhook: 방문자와 로그인 사용자는 트리거 함수를
   assert.match((await as('anon', null, 'select public.njs_call_admin_push()')).error ?? '', /permission denied|trigger functions can only be called as triggers/);
 });
 
+await test('Opening a request records its first view and preserves its workflow status', async () => {
+  const inserted = await as('anon', null, `insert into public.njs_requests (site_id, request_kind, customer_name, customer_phone, contact_consent) values ($1, 'consultation', 'read-check', '010-1234-5678', true)`, [S_PUBLIC]);
+  assert.ok(!inserted.error, inserted.error);
+  const id = (await db.query("select id from public.njs_requests where customer_name = 'read-check'")).rows[0].id;
+  const mark = "update public.njs_requests set viewed_at = now() where id = $1 and status = 'new' and deleted_at is null and viewed_at is null returning status, viewed_at";
+  assert.match((await as('anon', null, mark, [id])).error ?? '', /permission denied/);
+  const first = await as('authenticated', ADMIN, mark, [id]);
+  assert.ok(!first.error, first.error);
+  assert.equal(first.rows[0].status, 'new');
+  assert.ok(first.rows[0].viewed_at);
+  assert.equal((await as('authenticated', ADMIN, mark, [id])).rows.length, 0);
+});
+
 console.log(`\n${passed} passed`);
 await db.close();

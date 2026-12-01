@@ -5,6 +5,7 @@ import { DEMO_ACCOUNTS } from '../../data/demoBackend';
 import { useAsync, useAuth } from '../../data/useData';
 import { useAutoRefresh } from '../../lib/useAutoRefresh';
 import { navigate } from '../../router';
+import { isNewRequest } from '../../types';
 import { AppSettings } from './AppSettings';
 
 /** Signs out of Supabase first, then goes to the customer home. Going back to /admin shows only the login screen. */
@@ -110,12 +111,12 @@ function Login() {
   );
 }
 
-export function AdminHeader({ active }: { active: 'sites' | 'requests' }) {
-  const { data: requests, reload } = useAsync(() => backend.adminListRequests(), [active]);
+export function AdminHeader({ active, viewedAt }: { active: 'sites' | 'requests'; viewedAt?: string | null }) {
+  const { data: requests, reload } = useAsync(() => backend.adminListRequests(), [active, viewedAt]);
   useAutoRefresh(reload); // new customer requests show up in the badge without reloading the page
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const newCount = requests?.filter((r) => r.status === 'new').length ?? 0;
+  const newCount = requests?.filter(isNewRequest).length ?? 0;
   useEffect(() => {
     if (!menuOpen) return;
     const close = () => setMenuOpen(false);

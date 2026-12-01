@@ -71,7 +71,7 @@ export const REQUEST_KIND_LABEL: Record<RequestKind, string> = {
   price: '분양가 문의', // legacy kind kept for existing rows
 };
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
-  new: '미처리',
+  new: '신규',
   contacted: '연락 완료',
   confirmed: '예약 확정',
   closed: '종료',
@@ -114,6 +114,7 @@ export interface CustomerRequest {
   source: RequestSource;
   /** Soft delete (migration 20261202_njs_soft_delete_push.sql). Deleted rows are hidden from the inbox. */
   deletedAt: string | null;
+  viewedAt?: string | null;
   /** false until the soft-delete migration is applied: the 접수 삭제 button stays disabled. */
   canSoftDelete: boolean;
   customerName: string;
@@ -130,4 +131,8 @@ export interface RequestNotification {
   attempts: number;
   lastError: string;
   sentAt: string | null;
+}
+
+export function isNewRequest(request: CustomerRequest): boolean {
+  return request.status === 'new' && !request.viewedAt;
 }

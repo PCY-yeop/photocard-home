@@ -94,6 +94,7 @@ function requestFromRow(r: Row): CustomerRequest {
     kind: r.request_kind,
     source: r.source ?? 'web',
     deletedAt: r.deleted_at ?? null,
+    viewedAt: r.viewed_at,
     canSoftDelete: 'deleted_at' in r, // column exists only after migration 20261202
     customerName: r.customer_name,
     customerPhone: r.customer_phone,
@@ -250,6 +251,19 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       fail(error, '접수 불러오기');
       const req = data ? requestFromRow(data) : null;
       return req && !req.deletedAt ? req : null;
+    },
+
+    async adminMarkRequestViewed(id) {
+      const { data, error } = await sb.from('njs_requests')
+        .update({ viewed_at: new Date().toISOString() })
+        .eq('id', id)
+        .eq('status', 'new')
+        .is('deleted_at', null)
+        .is('viewed_at', null)
+        .select('viewed_at')
+        .maybeSingle();
+      fail(error, '접수 확인 저장');
+      return data?.viewed_at ?? (await this.adminGetRequest(id))?.viewedAt ?? null;
     },
 
     async adminUpdateRequestStatus(id, status) {

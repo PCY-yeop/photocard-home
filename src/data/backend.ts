@@ -35,6 +35,7 @@ export interface Backend {
   adminReorder(idsInOrder: string[]): Promise<void>;
   adminListRequests(): Promise<CustomerRequest[]>; // newest first
   adminGetRequest(id: string): Promise<CustomerRequest | null>;
+  adminMarkRequestViewed(id: string): Promise<string | null>;
   adminUpdateRequestStatus(id: string, status: RequestStatus): Promise<void>;
   /** Adds a phone/SMS request typed in by the operator. Returns the new request id. (UI removed; needs 20261201, not applied.) */
   adminCreateRequest(req: AdminNewRequest): Promise<string>;

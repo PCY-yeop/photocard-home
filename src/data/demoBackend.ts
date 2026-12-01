@@ -219,6 +219,17 @@ export const demoBackend: Backend = {
     localStorage.removeItem('naejipshorts:demo-push');
   },
 
+  async adminMarkRequestViewed(id) {
+    requireAdmin();
+    const store = load();
+    const request = store.requests.find((r) => r.id === id && !r.deletedAt);
+    if (!request) return null;
+    if (request.viewedAt) return request.viewedAt;
+    request.viewedAt = new Date().toISOString();
+    save(store);
+    return request.viewedAt;
+  },
+
   async adminUpdateRequestStatus(id, status) {
     requireAdmin();
     const store = load();
