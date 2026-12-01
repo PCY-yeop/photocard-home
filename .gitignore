@@ -7,3 +7,4 @@ dist
 .claude/
 .vercel
 site-assets/
+supabase/.temp/

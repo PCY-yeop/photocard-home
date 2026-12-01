@@ -31,6 +31,20 @@ await db.exec(`
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+  -- Stubs for Supabase Vault and pg_net (used by 20261203). net.http_post records calls instead of sending.
+  create schema vault;
+  create table vault.decrypted_secrets (name text primary key, decrypted_secret text);
+  create schema net;
+  create table net.calls (id bigserial primary key, url text, headers jsonb, body jsonb);
+  create table net.settings (fail boolean not null default false);
+  insert into net.settings values (false);
+  create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) returns bigint language plpgsql as $$
+  declare new_id bigint;
+  begin
+    if (select fail from net.settings limit 1) then raise exception 'pg_net unavailable (test)'; end if;
+    insert into net.calls (url, headers, body) values (url, headers, body) returning id into new_id;
+    return new_id;
+  end $$;
 `);
 
 await db.exec(read('supabase/naejipshorts-bootstrap.sql'));
@@ -44,6 +58,7 @@ for (const f of readdirSync(new URL('../supabase/migrations/', import.meta.url))
   applied.push(f);
   let sql = read(`supabase/migrations/${f}`);
   if (control) sql = sql.replace(/-- 6\. Price guard[\s\S]*?(?=\ncommit;)/, '');
+  sql = sql.replace(/^create extension if not exists pg_net.*$/m, '-- (pg_net is stubbed in this test)');
   await db.exec(sql);
 }
 if (control) console.log('CONTROL RUN: price guard removed — failures below are expected');
@@ -300,6 +315,44 @@ await test('푸시 구독: 관리자만 자기 기기를 등록·수정·삭제�
   assert.match((await as('anon', null, 'select * from public.njs_push_subscriptions')).error ?? '', /permission denied/);
   assert.equal((await as('service_role', null, 'select endpoint from public.njs_push_subscriptions')).rows.length, 1);
   assert.equal((await as('authenticated', ADMIN, `delete from public.njs_push_subscriptions where endpoint = $1`, ['https://push.example/admin-phone'])).affected, 1);
+});
+
+// ---- push webhook trigger (20261203_njs_push_webhook.sql) -----------------------------
+const hasHook = applied.some((f) => f.startsWith('20261203'));
+const testHook = hasHook ? test : async (name) => console.log(`skip - ${name} (20261203 not applied)`);
+const callCount = async () => (await db.query('select count(*)::int as n from net.calls')).rows[0].n;
+
+await testHook('Webhook: Vault 비밀값이 없으면 함수를 부르지 않고 접수는 그대로 저장된다', async () => {
+  const before = await callCount();
+  assert.ok(!(await as('anon', null, webVisit, [S_PUBLIC, '훅전', future])).error);
+  assert.equal(await callCount(), before);
+  assert.equal((await alertOf(await idOf('훅전'))).status, 'pending');
+});
+await testHook('Webhook: 새 웹 방문예약 1건 → njs-admin-push 1회 호출 (비밀 헤더, 고객 정보 없음)', async () => {
+  await db.query(`insert into vault.decrypted_secrets values ('njs_webhook_secret', 'test-secret-value')`);
+  const before = await callCount();
+  assert.ok(!(await as('anon', null, webVisit, [S_PUBLIC, '훅고객', future])).error);
+  const calls = (await db.query('select url, headers, body from net.calls order by id desc limit 1')).rows;
+  assert.equal(await callCount(), before + 1);
+  assert.equal(calls[0].url, 'https://rqlvyeuctwnmqtesmjpj.supabase.co/functions/v1/njs-admin-push');
+  assert.equal(calls[0].headers['x-njs-webhook-secret'], 'test-secret-value');
+  const body = JSON.stringify(calls[0].body);
+  for (const s of ['훅고객', '010-2222-3333']) assert.ok(!body.includes(s), 'no customer data in the webhook body');
+});
+await testHook('Webhook: 방문 문의는 알림도 호출도 만들지 않는다', async () => {
+  const before = await callCount();
+  assert.ok(!(await as('anon', null, `insert into public.njs_requests (site_id, request_kind, customer_name, customer_phone, contact_consent) values ($1, 'consultation', '문의만', '010-1234-5678', true)`, [S_PUBLIC])).error);
+  assert.equal(await callCount(), before);
+});
+await testHook('Webhook: 호출이 실패해도 고객 접수는 막히지 않고 알림은 대기열에 남는다', async () => {
+  await db.query('update net.settings set fail = true');
+  const r = await as('anon', null, webVisit, [S_PUBLIC, '호출실패', future]);
+  await db.query('update net.settings set fail = false');
+  assert.ok(!r.error, r.error);
+  assert.equal((await alertOf(await idOf('호출실패'))).status, 'pending');
+});
+await testHook('Webhook: 방문자와 로그인 사용자는 트리거 함수를 직접 실행할 수 없다', async () => {
+  assert.match((await as('anon', null, 'select public.njs_call_admin_push()')).error ?? '', /permission denied|trigger functions can only be called as triggers/);
 });
 
 console.log(`\n${passed} passed`);

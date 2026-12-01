@@ -4,6 +4,51 @@
 
 ---
 
+## 2026-12-01 · Studio 휴대폰 웹 푸시 운영 설정 (Claude Code)
+
+비밀값(VAPID 개인키, Webhook 비밀값, service-role 키)은 채팅·Git·이 문서·Vercel에 넣지 않았어요. 값은 git에서 제외되는 `C:\ai\.env.push.local`(운영자 PC)과 Supabase(Edge Function Secrets, Vault)에만 있어요.
+
+### 적용 전 확인
+- **20261202**: `npm run check:remote`에서 '적용됨'이라 다시 실행하지 않았어요.
+- **기존 처리기**: Edge Function 0개(예전 SMS 함수 `njs-visit-sms`는 배포되지 않음), DB Webhook 0개, pg_net 미설치였어요. 같은 대기열을 처리하는 곳이 없었어요.
+- **대기열**: 미발송 1건이 있었지만 삭제된 테스트 접수의 알림이라 꺼낼 대상은 0건이었어요. **과거 알림 일괄 발송 위험이 없어요**(꺼내기 조건: 삭제 안 됨, 상태 new, 하루 이내).
+- **푸시 구독**: 0건.
+
+### 설정한 것 (`scripts/push-ops.mjs`, Supabase CLI 3.4.0, 사용자 CLI 로그인과 승인 후 `--yes`)
+1. **VAPID 키 한 쌍과 Webhook 비밀값 새로 생성**(기존 키 없음, `web-push generate-vapid-keys`) → `.env.push.local`
+   - 공개키: `BKGC7EexFBraW1HopfzHEb_MFxxxtJS2HmvlklU9RrcI_ltSzj07mxv4aO0zuQUF93S2uL0llbmE-O1WMLMtRJ8` (공개 값)
+2. **Edge Function Secrets**: `NJS_VAPID_PUBLIC_KEY`, `NJS_VAPID_PRIVATE_KEY`, `NJS_VAPID_SUBJECT`(= https://xn--220bt14a30fdse.kr), `NJS_WEBHOOK_SECRET` 4개 설정 (`secrets set --env-file`, 이름만 확인).
+3. **함수 배포**: `njs-admin-push`를 서버에서 묶어 배포(`--use-api`), **JWT 검증 끔**(`--no-verify-jwt`). 인증은 `x-njs-webhook-secret` 헤더로만 해요.
+   - 확인: 헤더 없음 **403**, 틀린 헤더 **403**, 올바른 헤더 **200** `{"claimed":0,"sent":0,"failed":0,"removedSubscriptions":0}`. VAPID 설정과 대기열 함수 호출이 정상이에요.
+4. **대기열 → 함수 연결** (Database Webhook 역할)
+   - `supabase/migrations/20261203_njs_push_webhook.sql`(사용자 승인 후 적용): pg_net 0.20.4 설치, `njs_notifications` AFTER INSERT 트리거 `njs_notifications_call_admin_push` → `njs_call_admin_push()`(소유자 postgres)가 `net.http_post`로 함수를 호출해요.
+   - 대시보드 'Database Webhooks' 대신 직접 만든 이유: 대시보드 방식은 헤더 비밀값을 트리거 정의에 평문으로 저장해요. 이 트리거는 호출할 때 **Vault 비밀값 `njs_webhook_secret`**을 읽어요.
+   - Vault 비밀값은 임시 SQL 파일로 넣고 바로 지웠어요. 함수 비밀값과 **같은 값**인지는 SHA-256 비교로 확인했어요(값 출력 없음).
+   - 호출 내용(body)은 `notification_id`뿐이고 고객 정보는 없어요. 호출이 실패해도 고객 접수는 막히지 않아요(경고만 남기고 알림은 대기열에 남음).
+   - 알림 대상: 대기열 행은 새 **웹 방문예약**에만 생겨요. 방문 문의는 대상이 아니에요.
+   - 푸시 내용은 '내집쇼츠 Studio / 새 방문예약이 접수됐어요', 누르면 `/admin/requests`예요.
+5. **프런트 공개키**: `src/config.ts` 기본값에 위 공개키를 넣었어요(공개 값). `VITE_NJS_VAPID_PUBLIC_KEY`를 설정하면 그 값이 우선해요. 그래서 Vercel 환경변수 없이 재배포만으로 '알림 받기'가 켜져요.
+
+### 검증
+- `npm run build` 통과, `test:push` 5, `test:db` 26, `test:db:prod` 23, `test:sms` 6 통과.
+- 새 DB 테스트 5개 (pg_net·Vault는 테스트용 대체물)
+  - 비밀값이 없으면 호출 안 함
+  - 웹 방문예약 1건당 1회 호출, 비밀 헤더 포함, 고객 정보 없음
+  - 방문 문의는 호출 안 함
+  - 호출이 실패해도 접수 저장
+  - 방문자는 트리거 함수 직접 실행 불가
+
+### 남은 것 (사용자 확인 필요)
+- 운영 '알림 받기' 활성 확인 (배포 후 아래 기록)
+- 휴대폰 홈 화면 설치 → '알림 받기' → 테스트 방문예약 1건 → 화면을 닫은 상태에서 수신 확인 → 알림을 누르면 접수함이 열리는지 확인
+
+### 재설정·회전 방법 (값은 운영자 PC의 `.env.push.local`)
+- 비밀값 바꾸기: `.env.push.local` 수정 → `node scripts/push-ops.mjs secrets` → `node scripts/push-ops.mjs vault` (둘 다 같은 값이어야 해요)
+- VAPID 키를 바꾸면 `src/config.ts` 공개키도 바꾸고 재배포해야 해요. 기존 기기는 '알림 받기'를 다시 눌러야 해요.
+- 함수 재배포: `node scripts/push-ops.mjs deploy`, 인증 확인: `node scripts/push-ops.mjs probe`
+
+---
+
 ## 2026-12-01 · 지시 13~15: 로그인 화면 홈 버튼, 세션 유지 홈 이동, 접수 상세 2×2·삭제 원인 수정 (Claude Code)
 
 운영 DB 변경은 없어요(이번 작업에는 필요 없음). 실제 고객 접수는 삭제하지 않았어요.
