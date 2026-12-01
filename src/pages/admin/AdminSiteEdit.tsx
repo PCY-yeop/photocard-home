@@ -268,7 +268,7 @@ export function AdminSiteEdit({ id, embedded = false, onSaved }: { id?: string; 
       <form className="edit-form" onSubmit={(e) => e.preventDefault()} noValidate>
         <Card title="기본 정보">
           <Field label="현장명" required error={errors.name}>
-            <input value={s.name} onChange={(e) => set('name', e.target.value)} maxLength={120} placeholder="예) 김포 한강 더 퍼스트" aria-invalid={Boolean(errors.name)} />
+            <input value={s.name} onChange={(e) => set('name', e.target.value)} maxLength={120} aria-invalid={Boolean(errors.name)} />
           </Field>
           <div className="field-grid">
             <Field label="지역" required error={errors.region}>
